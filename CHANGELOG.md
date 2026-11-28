@@ -1,5 +1,11 @@
 # Zmiany
 
+## 1.0.3
+
+- MSFS 2024 z Microsoft Store: po kompilacji aplikacja Xbox pokazuje okno „An error occurred while launching the game… Error code: (0x0)”, a fspackagetool kończy się kodem 0x87E50043 (-2015035325). To normalny koniec pracy symulatora, a aplikacja brała go za błąd kompilacji. Teraz sprawdza, czy pakiet powstał w tej kompilacji, i wtedy uznaje ją za udaną.
+- Nie trzeba już klikać OK, żeby kompilacja przeszła dalej: gdy symulator ze Store skończy pracę i pakiet jest gotowy, aplikacja sama kończy czekanie fspackagetool. Okno Xbox można zamknąć w dowolnej chwili.
+- Dziennik uprzedza na początku kompilacji w wersji Store, że okno błędu Xbox jest normalne, a gdy pakiet naprawdę nie powstał, podpowiada, co zrobić (także po angielsku). Kod błędu jest pokazywany również szesnastkowo.
+
 ## 1.0.1
 
 - Rozpoznawanie SDK do MSFS 2020 (wersje 0.x, np. `C:\MSFS SDK`): aplikacja nie próbuje już nim kompilować (jego fspackagetool uruchamiał MSFS 2020 przez Steam i kończył się kodem 1), tylko pokazuje, że trzeba zainstalować MSFS 2024 SDK. Gdy na dysku są oba, wybiera SDK 2024.

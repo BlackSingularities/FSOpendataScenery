@@ -967,10 +967,43 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
+    let lang = settings.language.clone();
     ctx.log(&format!("> {} {} -outputdir {} -rebuild -nopause{}", sdk.package_tool, project_xml.display(), work_s.display(), if force_steam { " -forcesteam" } else { "" }));
+    if !force_steam {
+        ctx.log(tr(
+            &lang,
+            "MSFS 2024 (Microsoft Store): symulator uruchomi się w tle, zbuduje pakiet i sam się zamknie. Na końcu aplikacja Xbox zwykle pokazuje okno „An error occurred while launching the game… Error code: (0x0)” – to normalne, kliknij OK.",
+            "MSFS 2024 (Microsoft Store): the simulator starts in the background, builds the package and closes itself. At the end the Xbox app usually shows \"An error occurred while launching the game… Error code: (0x0)\" – this is normal, just click OK.",
+        ));
+    }
     let started = std::time::Instant::now();
+    let since = std::time::SystemTime::now();
+    let layout = pkg.join("layout.json");
     let mut child = cmd.spawn().map_err(|e| format!("Nie udało się uruchomić fspackagetool: {e}"))?;
     *lock(&st.child) = Some(child.id());
+    // Wersja Store: po zamknięciu symulatora fspackagetool czeka, aż ktoś kliknie OK w oknie
+    // błędu Xbox. Gdy symulator już skończył, a pakiet jest świeży, kończymy sami.
+    let finished = Arc::new(AtomicBool::new(false));
+    let auto_closed = Arc::new(AtomicBool::new(false));
+    let watcher = (!force_steam).then(|| {
+        let (finished, auto_closed, layout, pid) = (finished.clone(), auto_closed.clone(), layout.clone(), child.id());
+        std::thread::spawn(move || {
+            let mut seen = false;
+            while !finished.load(Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                if sim::is_running() {
+                    seen = true;
+                } else if seen && is_fresh(&layout, since) {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    if !finished.load(Ordering::Relaxed) {
+                        auto_closed.store(true, Ordering::Relaxed);
+                        kill_tree(pid);
+                    }
+                    break;
+                }
+            }
+        })
+    });
     let stderr = child.stderr.take();
     let err_lines = Arc::new(Mutex::new(Vec::<String>::new()));
     let err_thread = {
@@ -995,7 +1028,11 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
         }
     }
     let status = child.wait().map_err(|e| e.to_string())?;
+    finished.store(true, Ordering::Relaxed);
     let _ = err_thread.join();
+    if let Some(w) = watcher {
+        let _ = w.join();
+    }
     *lock(&st.child) = None;
     for l in lock(&err_lines).iter() {
         log.push_str(l);
@@ -1003,14 +1040,26 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
     }
     let _ = std::fs::write(work.join("build.log"), &log);
     ctx.check()?;
-    if !status.success() || !pkg.join("layout.json").exists() {
+    let code = status.code().unwrap_or(-1);
+    let fresh = is_fresh(&layout, since);
+    let store_end = auto_closed.load(Ordering::Relaxed) || is_store_launcher_code(code);
+    if fresh && !status.success() && store_end {
+        ctx.log(tr(
+            &lang,
+            "Symulator zakończył kompilację, pakiet jest gotowy. Okno błędu Xbox („An error occurred while launching the game”) możesz zamknąć przyciskiem OK.",
+            "The simulator finished compiling, the package is ready. You can close the Xbox error window (\"An error occurred while launching the game\") with OK.",
+        ));
+    } else if !status.success() || !fresh {
         let mut hint = log.lines().rev().find(|l| l.to_lowercase().contains("error")).unwrap_or("").trim().to_string();
-        if log.trim().is_empty() {
+        if is_store_launcher_code(code) {
+            hint = store_failed_hint(&lang, &project_xml);
+            ctx.log(&hint);
+        } else if log.trim().is_empty() {
             // fspackagetool nic nie wypisał – zwykle nie mógł uruchomić symulatora (inne konto, brak licencji, zła edycja).
             hint = "fspackagetool nie wypisał żadnego błędu – zwykle nie mógł uruchomić MSFS 2024. Sprawdź w Ustawieniach edycję symulatora do kompilacji (Steam / Microsoft Store) i czy MSFS 2024 startuje z tego konta".into();
             ctx.log(&hint);
         }
-        return Err(format!("Kompilacja nie powiodła się (kod {}){}", status.code().unwrap_or(-1), if hint.is_empty() { String::new() } else { format!(": {hint}") }));
+        return Err(format!("Kompilacja nie powiodła się (kod {}){}", code_text(code), if hint.is_empty() { String::new() } else { format!(": {hint}") }));
     }
     let secs = started.elapsed().as_secs();
     ctx.log(&format!("Gotowe w {secs} s: {}", pkg.display()));
@@ -1018,6 +1067,53 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
         let _ = std::fs::remove_dir_all(work.join("_PackageInt"));
     }
     Ok(secs)
+}
+
+fn tr<'a>(lang: &str, pl: &'a str, en: &'a str) -> &'a str {
+    if lang == "en" {
+        en
+    } else {
+        pl
+    }
+}
+
+/// Czy plik powstał (albo został nadpisany) w trakcie tej kompilacji.
+fn is_fresh(p: &Path, since: std::time::SystemTime) -> bool {
+    let since = since - std::time::Duration::from_secs(2);
+    std::fs::metadata(p).and_then(|m| m.modified()).map(|t| t >= since).unwrap_or(false)
+}
+
+/// Kody 0x87E5xxxx zwraca launcher Microsoft Store / Gaming Services. Po udanej kompilacji
+/// w wersji Store fspackagetool kończy się takim kodem razem z oknem
+/// „An error occurred while launching the game” – samo w sobie to nie jest błąd.
+fn is_store_launcher_code(code: i32) -> bool {
+    (code as u32) & 0xFFFF_0000 == 0x87E5_0000
+}
+
+/// Kod wyjścia jako liczba i szesnastkowo (kody Windows/Gaming Services są ujemne).
+fn code_text(code: i32) -> String {
+    if code < 0 {
+        format!("{code} / 0x{:08X}", code as u32)
+    } else {
+        code.to_string()
+    }
+}
+
+/// Kod launchera Store, a pakietu nie ma – symulator nie wystartował albo nie skończył budowania.
+fn store_failed_hint(lang: &str, project_xml: &Path) -> String {
+    if lang == "en" {
+        format!(
+            "MSFS 2024 (Microsoft Store) closed without producing the package. Start MSFS 2024 once normally from the Xbox app (install pending updates, sign in), close it and build again. \
+             You can also build inside the simulator: Developer Mode → Project Editor → Open project {} → Build All",
+            project_xml.display()
+        )
+    } else {
+        format!(
+            "MSFS 2024 (Microsoft Store) zamknął się, a pakiet nie powstał. Uruchom raz MSFS 2024 normalnie z aplikacji Xbox (doinstaluj aktualizacje, zaloguj się), zamknij go i zbuduj ponownie. \
+             Można też zbudować w symulatorze: Developer Mode → Project Editor → Open project {} → Build All",
+            project_xml.display()
+        )
+    }
 }
 
 // ── Pakiet testowy oświetlenia ──
@@ -1419,6 +1515,15 @@ pub fn run() {
 #[cfg(test)]
 mod e2e {
     use super::*;
+
+    #[test]
+    fn store_launch_codes() {
+        assert!(is_store_launcher_code(-2015035325));
+        assert!(!is_store_launcher_code(1));
+        assert!(!is_store_launcher_code(0));
+        assert_eq!(code_text(-2015035325), "-2015035325 / 0x87E50043");
+        assert!(store_failed_hint("en", Path::new("C:/x/p.xml")).contains("Project Editor"));
+    }
 
     /// Pełny przebieg na prawdziwych danych (sieć): `cargo test -- --ignored e2e --nocapture`.
     #[test]
