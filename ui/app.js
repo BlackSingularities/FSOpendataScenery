@@ -119,10 +119,12 @@ listen('job', async (ev) => {
     const r = j.result || {};
     if (j.kind === 'testlights') {
       if (r.compiled) toast(r.installed ? t('testInstalled') : t('testDone'), 'ok', 9000);
+      if (r.storeDialog) toast(t('storeDialogDone'), 'ok', 12000);
       else toast(t('sourcesOnly'), 'warn', 9000);
     } else if (j.kind === 'build' || j.kind === 'all') {
       const b = j.kind === 'all' ? r.build : r;
       if (b?.compiled) toast(b.installed ? t('buildInstalled', pname) : t('buildDone', pname));
+      if (b?.storeDialog) toast(t('storeDialogDone'), 'ok', 12000);
       else if (b?.reason === 'sdk') toast(t('sourcesOnly'), 'warn', 9000);
     } else toast(t(`done_${j.kind}`, pname));
     (r.warnings || []).slice(0, 3).forEach((w) => toast(w, 'warn', 8000));

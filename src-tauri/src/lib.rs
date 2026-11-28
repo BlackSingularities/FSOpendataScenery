@@ -95,6 +95,8 @@ struct EnvStatus {
     community_ok: bool,
     sdk: Option<sim::Sdk>,
     sim_running: bool,
+    /// Kompilacja pójdzie przez MSFS 2024 z Microsoft Store (okno błędu Xbox na końcu).
+    store_build: bool,
 }
 
 #[tauri::command]
@@ -103,7 +105,9 @@ async fn env_status(state: St<'_>) -> Result<EnvStatus, String> {
     let community = sim::community(&s.community_path);
     let sdk_path = s.sdk_path.clone();
     let (installs, sdk, running) = tauri::async_runtime::spawn_blocking(move || (sim::detect(), sim::find_sdk(&sdk_path), sim::is_running())).await.map_err(|e| e.to_string())?;
+    let store_build = !installs.is_empty() && !force_steam(&s.build_store, &installs);
     Ok(EnvStatus {
+        store_build,
         installs,
         community_ok: community.as_ref().map(|c| c.is_dir()).unwrap_or(false),
         community: community.map(|c| c.to_string_lossy().into_owned()),
@@ -925,18 +929,19 @@ fn stage_build(ctx: &Ctx, install: bool) -> Result<Value, String> {
     }
     ctx.progress("build", 1, 3, "Kompilacja (fspackagetool)…");
     let pkg = built_package(&st, &p);
-    let secs = compile_with_sdk(ctx, &work, Path::new(&sum.project_xml), &pkg)?;
+    let (secs, store_dialog) = compile_with_sdk(ctx, &work, Path::new(&sum.project_xml), &pkg)?;
     set_status(ctx, "build", format!("{}|ok|{}", store::now(), store::dir_size(&pkg)));
     let mut installed = Value::Null;
     if install {
         ctx.progress("build", 2, 3, "Instalacja w Community…");
         installed = json!(install_dir(&st, &pkg, &package::package_name(&p))?);
     }
-    Ok(json!({"sources": sum, "compiled": true, "package": pkg, "seconds": secs, "installed": installed}))
+    Ok(json!({"sources": sum, "compiled": true, "package": pkg, "seconds": secs, "installed": installed, "storeDialog": store_dialog}))
 }
 
 /// Kompilacja projektu SDK przez fspackagetool z dziennikiem na żywo. Zwraca czas w sekundach.
-fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> Result<u64, String> {
+/// Drugi element wyniku: kompilacja wersją Store zakończyła się oknem błędu Xbox (normalne).
+fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> Result<(u64, bool), String> {
     let st = ctx.state();
     let settings = st.store.settings();
     let sdk = sim::find_sdk(&settings.sdk_path).ok_or("Nie znaleziono MSFS 2024 SDK – wskaż jego folder w ustawieniach")?;
@@ -950,14 +955,7 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
     let work_s = package::short_path(work);
     let mut cmd = std::process::Command::new(&sdk.package_tool);
     cmd.arg(&project_xml).arg("-outputdir").arg(&work_s).arg("-rebuild").arg("-nopause");
-    let force_steam = match settings.build_store.as_str() {
-        "steam" => true,
-        "store" => false,
-        _ => {
-            let inst = sim::detect();
-            !inst.is_empty() && inst.iter().all(|i| i.store == "steam")
-        }
-    };
+    let force_steam = force_steam(&settings.build_store, &sim::detect());
     if force_steam {
         cmd.arg("-forcesteam");
     }
@@ -970,6 +968,7 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
     let lang = settings.language.clone();
     ctx.log(&format!("> {} {} -outputdir {} -rebuild -nopause{}", sdk.package_tool, project_xml.display(), work_s.display(), if force_steam { " -forcesteam" } else { "" }));
     if !force_steam {
+        ctx.progress("build", 1, 3, tr(&lang, "Kompilacja w MSFS 2024 (Store) – symulator pracuje w tle, okno błędu Xbox na końcu jest normalne…", "Compiling in MSFS 2024 (Store) – the sim works in the background, the Xbox error window at the end is normal…"));
         ctx.log(tr(
             &lang,
             "MSFS 2024 (Microsoft Store): symulator uruchomi się w tle, zbuduje pakiet i sam się zamknie. Na końcu aplikacja Xbox zwykle pokazuje okno „An error occurred while launching the game… Error code: (0x0)” – to normalne, kliknij OK.",
@@ -1043,7 +1042,8 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
     let code = status.code().unwrap_or(-1);
     let fresh = is_fresh(&layout, since);
     let store_end = auto_closed.load(Ordering::Relaxed) || is_store_launcher_code(code);
-    if fresh && !status.success() && store_end {
+    let store_dialog = fresh && !status.success() && store_end;
+    if store_dialog {
         ctx.log(tr(
             &lang,
             "Symulator zakończył kompilację, pakiet jest gotowy. Okno błędu Xbox („An error occurred while launching the game”) możesz zamknąć przyciskiem OK.",
@@ -1066,7 +1066,16 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
     if !settings.keep_sources {
         let _ = std::fs::remove_dir_all(work.join("_PackageInt"));
     }
-    Ok(secs)
+    Ok((secs, store_dialog))
+}
+
+/// Czy kompilować wersją Steam (`-forcesteam`); inaczej fspackagetool użyje wersji Store.
+fn force_steam(build_store: &str, installs: &[sim::Installation]) -> bool {
+    match build_store {
+        "steam" => true,
+        "store" => false,
+        _ => !installs.is_empty() && installs.iter().all(|i| i.store == "steam"),
+    }
 }
 
 fn tr<'a>(lang: &str, pl: &'a str, en: &'a str) -> &'a str {
@@ -1143,13 +1152,13 @@ fn stage_testlights(ctx: &Ctx, install: bool) -> Result<Value, String> {
     }
     ctx.progress("build", 1, 3, "Kompilacja (fspackagetool)…");
     let pkg = work.join("Packages").join(package::package_name(&tp));
-    let secs = compile_with_sdk(ctx, &work, Path::new(&sum.project_xml), &pkg)?;
+    let (secs, store_dialog) = compile_with_sdk(ctx, &work, Path::new(&sum.project_xml), &pkg)?;
     let mut installed = Value::Null;
     if install {
         ctx.progress("build", 2, 3, "Instalacja w Community…");
         installed = json!(install_dir(&st, &pkg, &package::package_name(&tp))?);
     }
-    Ok(json!({"sources": sum, "compiled": true, "package": pkg, "seconds": secs, "installed": installed, "test": true, "center": p.center()}))
+    Ok(json!({"sources": sum, "compiled": true, "package": pkg, "seconds": secs, "installed": installed, "storeDialog": store_dialog, "test": true, "center": p.center()}))
 }
 
 #[derive(Serialize)]

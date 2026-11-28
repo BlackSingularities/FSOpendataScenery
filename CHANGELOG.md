@@ -4,6 +4,7 @@
 
 - MSFS 2024 z Microsoft Store: po kompilacji aplikacja Xbox pokazuje okno „An error occurred while launching the game… Error code: (0x0)”, a fspackagetool kończy się kodem 0x87E50043 (-2015035325). To normalny koniec pracy symulatora, a aplikacja brała go za błąd kompilacji. Teraz sprawdza, czy pakiet powstał w tej kompilacji, i wtedy uznaje ją za udaną.
 - Nie trzeba już klikać OK, żeby kompilacja przeszła dalej: gdy symulator ze Store skończy pracę i pakiet jest gotowy, aplikacja sama kończy czekanie fspackagetool. Okno Xbox można zamknąć w dowolnej chwili.
+- W interfejsie: na karcie Budowanie (gdy kompilacja idzie przez wersję Store) informacja, że okno błędu Xbox na końcu jest normalne; ten sam opis w pasku postępu podczas kompilacji i powiadomienie po zakończeniu, że okno można zamknąć, bo pakiet jest gotowy.
 - Dziennik uprzedza na początku kompilacji w wersji Store, że okno błędu Xbox jest normalne, a gdy pakiet naprawdę nie powstał, podpowiada, co zrobić (także po angielsku). Kod błędu jest pokazywany również szesnastkowo.
 
 ## 1.0.1
