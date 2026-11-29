@@ -1,4 +1,25 @@
-# FS Opendata Scenery
+<!-- header:start -->
+<h1 align="center">FS Opendata Scenery</h1>
+
+<p align="center">
+  <a href="https://redzikowski.com/portfolio/fsopendatascenery"><img src="docs/readme/icon.png" alt="FS Opendata Scenery" width="128" height="128"></a>
+</p>
+
+<p align="center">
+  <strong>Twoja okolica w Microsoft Flight Simulator 2024 – dokładniejsza rzeźba terenu i oświetlenie jak naprawdę, z otwartych danych.</strong><br>
+  <em>Your area in Microsoft Flight Simulator 2024 – more accurate terrain and real-world lighting, from open data.</em>
+</p>
+
+<p align="center">
+  <a href="https://redzikowski.com/portfolio/fsopendatascenery"><img alt="download" src="https://img.shields.io/github/v/release/BlackSingularities/FSOpendataScenery?label=download&color=fe7d37&filter=v*"></a>
+  <a href="https://buycoffee.to/adamredzikowski"><img alt="support buycoffee.to" src="https://img.shields.io/badge/support-buycoffee.to-ff5f5f"></a>
+  <img alt="Windows 10+" src="https://img.shields.io/badge/Windows-10%2B-0078D4">
+</p>
+
+<p align="center">
+  <img src="docs/readme/screenshot-1.webp" alt="Stare Miasto w Krakowie: 3143 światła, w tym 1751 prawdziwych latarni z OpenStreetMap" width="860">
+</p>
+<!-- header:end -->
 
 ![FS Opendata Scenery](docs/flightsimto/poster/FSOpendataScenery-poster-1920x1080.png)
 
