@@ -1051,18 +1051,31 @@ fn compile_with_sdk(ctx: &Ctx, work: &Path, project_xml: &Path, pkg: &Path) -> R
         ));
     } else if !status.success() || !fresh {
         let mut hint = log.lines().rev().find(|l| l.to_lowercase().contains("error")).unwrap_or("").trim().to_string();
-        if is_store_launcher_code(code) {
+        // Symulator zapisuje raport walidacji pakietu – jego błędy mówią najwięcej.
+        let name = pkg.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let report = work.join("_PackageInt").join("_metadata").join(&name).join(format!("{name}.json"));
+        let invalid = if is_fresh(&report, since) { validation_errors(&report) } else { vec![] };
+        if !invalid.is_empty() {
+            hint = format!("{}: {}", tr(&lang, "Symulator odrzucił pakiet przy walidacji", "The simulator rejected the package during validation"), invalid.join(" · "));
+            ctx.log(&hint);
+        } else if is_store_launcher_code(code) {
             hint = store_failed_hint(&lang, &project_xml);
             ctx.log(&hint);
         } else if log.trim().is_empty() {
             // fspackagetool nic nie wypisał – zwykle nie mógł uruchomić symulatora (inne konto, brak licencji, zła edycja).
-            hint = "fspackagetool nie wypisał żadnego błędu – zwykle nie mógł uruchomić MSFS 2024. Sprawdź w Ustawieniach edycję symulatora do kompilacji (Steam / Microsoft Store) i czy MSFS 2024 startuje z tego konta".into();
+            hint = tr(
+                &lang,
+                "fspackagetool nie wypisał żadnego błędu – zwykle nie mógł uruchomić MSFS 2024. Sprawdź w Ustawieniach edycję symulatora do kompilacji (Steam / Microsoft Store) i czy MSFS 2024 startuje z tego konta",
+                "fspackagetool reported no error – usually it could not start MSFS 2024. In Settings check which simulator edition builds the package (Steam / Microsoft Store) and that MSFS 2024 starts from this account",
+            )
+            .into();
             ctx.log(&hint);
         }
-        return Err(format!("Kompilacja nie powiodła się (kod {}){}", code_text(code), if hint.is_empty() { String::new() } else { format!(": {hint}") }));
+        let head = tr(&lang, "Kompilacja nie powiodła się", "Build failed");
+        return Err(format!("{head} ({} {}){}", tr(&lang, "kod", "code"), code_text(code), if hint.is_empty() { String::new() } else { format!(": {hint}") }));
     }
     let secs = started.elapsed().as_secs();
-    ctx.log(&format!("Gotowe w {secs} s: {}", pkg.display()));
+    ctx.log(&format!("{} {secs} s: {}", tr(&lang, "Gotowe w", "Done in"), pkg.display()));
     if !settings.keep_sources {
         let _ = std::fs::remove_dir_all(work.join("_PackageInt"));
     }
@@ -1084,6 +1097,31 @@ fn tr<'a>(lang: &str, pl: &'a str, en: &'a str) -> &'a str {
     } else {
         pl
     }
+}
+
+/// Błędy z raportu walidacji pakietu, który symulator zapisuje w `_PackageInt\_metadata`.
+/// Format raportu nie jest opisany w SDK, więc zbieramy teksty wyglądające na błędy.
+fn validation_errors(report: &Path) -> Vec<String> {
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) => {
+                let l = s.to_lowercase();
+                let t = s.trim();
+                if t.len() > 12 && ["error", "empty", "missing", "invalid", "fail"].iter().any(|k| l.contains(k)) && !out.iter().any(|o| o == t) {
+                    out.push(t.chars().take(300).collect());
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            Value::Object(o) => o.values().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    if let Some(v) = std::fs::read(report).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+        walk(&v, &mut out);
+    }
+    out.truncate(3);
+    out
 }
 
 /// Czy plik powstał (albo został nadpisany) w trakcie tej kompilacji.
@@ -1528,6 +1566,12 @@ mod e2e {
     #[test]
     fn store_launch_codes() {
         assert!(is_store_launcher_code(-2015035325));
+        let rep = std::env::temp_dir().join(format!("fsos-val-{}.json", store::new_id()));
+        std::fs::write(&rep, r#"{"package":"x","results":[{"level":"Error","message":"Validate Package Manifest: Empty string for 'package_order_hint' key - in file manifest.json"}]}"#).unwrap();
+        let e = validation_errors(&rep);
+        assert_eq!(e.len(), 1);
+        assert!(e[0].contains("package_order_hint"));
+        let _ = std::fs::remove_file(rep);
         assert!(!is_store_launcher_code(1));
         assert!(!is_store_launcher_code(0));
         assert_eq!(code_text(-2015035325), "-2015035325 / 0x87E50043");

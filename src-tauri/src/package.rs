@@ -194,9 +194,10 @@ pub fn write_sources(work: &Path, p: &Project, terrain: Option<&Terrain>, lights
     let creator = if p.package.creator.trim().is_empty() { "FS Opendata Scenery".to_string() } else { p.package.creator.trim().to_string() };
     let title = if p.package.title.trim().is_empty() { p.name.clone() } else { p.package.title.trim().to_string() };
     let def = format!(
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<AssetPackage Name=\"{name}\" Version=\"{ver}\">\n\t<ItemSettings>\n\t\t<ContentType>SCENERY</ContentType>\n\t\t<Title>{title}</Title>\n\t\t<Manufacturer/>\n\t\t<Creator>{creator}</Creator>\n\t</ItemSettings>\n\t<Flags>\n\t\t<VisibleInStore>false</VisibleInStore>\n\t\t<CanBeReferenced>false</CanBeReferenced>\n\t</Flags>\n\t<AssetGroups>\n{groups}\t</AssetGroups>\n</AssetPackage>\n",
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<AssetPackage Name=\"{name}\" Version=\"{ver}\">\n\t<PackageOrderHint>{hint}</PackageOrderHint>\n\t<ItemSettings>\n\t\t<ContentType>SCENERY</ContentType>\n\t\t<Title>{title}</Title>\n\t\t<Manufacturer/>\n\t\t<Creator>{creator}</Creator>\n\t</ItemSettings>\n\t<Flags>\n\t\t<VisibleInStore>false</VisibleInStore>\n\t\t<CanBeReferenced>false</CanBeReferenced>\n\t</Flags>\n\t<AssetGroups>\n{groups}\t</AssetGroups>\n</AssetPackage>\n",
         name = name,
         ver = version_of(p),
+        hint = ORDER_HINT,
         title = esc(&title),
         creator = esc(&creator),
         groups = groups
@@ -218,9 +219,14 @@ pub fn write_sources(work: &Path, p: &Project, terrain: Option<&Terrain>, lights
     Ok(sum)
 }
 
-/// Miniatura 412×170 do Content Managera: podgląd terenu albo „nocna mapa” świateł.
+/// Kolejność ładowania pakietu w MSFS 2024. Bez niej walidacja pakietu w symulatorze kończy się
+/// błędem „Empty string for 'package_order_hint'” i pakiet nie powstaje. Własna sceneria
+/// lokalna: ładuje się po scenerii bazowej, a przed dodatkowymi lotniskami.
+pub const ORDER_HINT: &str = "CUSTOM_LOCAL_SCENERY";
+
+/// Miniatura 360×240 do Content Managera (rozmiar wymagany przez MSFS 2024): podgląd terenu albo „nocna mapa” świateł.
 pub fn thumbnail(preview_png: Option<&[u8]>, lights: &[Light], title: &str) -> Option<Vec<u8>> {
-    let (w, h) = (412u32, 170u32);
+    let (w, h) = (360u32, 240u32);
     let mut img = image::RgbImage::from_pixel(w, h, image::Rgb([10, 16, 30]));
     if let Some(png) = preview_png.and_then(|b| image::load_from_memory(b).ok()) {
         let p = png.resize_to_fill(w, h, image::imageops::FilterType::Triangle).to_rgba8();
@@ -375,6 +381,9 @@ mod tests {
         assert_eq!((s.lights, s.models, s.vegetation), (3, 1, 1));
         let def = std::fs::read_to_string(work.join("PackageDefinitions").join("fsos-scenery-krakow-test.xml")).unwrap();
         assert!(def.contains("<Type>ModelLib</Type>") && def.contains("<Type>BGL</Type>") && def.contains("Tester &lt;&amp;&gt;"));
+        assert!(def.contains("<PackageOrderHint>CUSTOM_LOCAL_SCENERY</PackageOrderHint>"));
+        let jpg = image::load_from_memory(thumb.as_deref().unwrap()).unwrap();
+        assert_eq!((jpg.width(), jpg.height()), (360, 240));
         let lx = std::fs::read_to_string(work.join("PackageSources").join("scenery").join("lights_residential.xml")).unwrap();
         assert!(lx.contains("heading=\"-90.0000\"") && lx.contains("snapToGround=\"TRUE\""));
         assert!(work.join("PackageDefinitions").join("fsos-scenery-krakow-test").join("ContentInfo").join("Thumbnail.jpg").exists());

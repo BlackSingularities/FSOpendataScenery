@@ -1,5 +1,12 @@
 # Zmiany
 
+## 1.0.4
+
+- Definicja pakietu ma teraz `PackageOrderHint` (`CUSTOM_LOCAL_SCENERY`). Bez niego MSFS 2024 odrzucał pakiet przy walidacji („Empty string for 'package_order_hint' key”) i kompilacja kończyła się błędem, także w wersji Store po zamknięciu symulatora.
+- Miniatura do Content Managera ma rozmiar 360×240 wymagany przez MSFS 2024 (było 412×170).
+- Gdy kompilacja się nie uda, aplikacja czyta raport walidacji pakietu z SDK i pokazuje jego błędy zamiast ogólnej podpowiedzi.
+- Komunikat o nieudanej kompilacji i podpowiedź przy cichym błędzie fspackagetool w języku aplikacji.
+
 ## 1.0.3
 
 - MSFS 2024 z Microsoft Store: po kompilacji aplikacja Xbox pokazuje okno „An error occurred while launching the game… Error code: (0x0)”, a fspackagetool kończy się kodem 0x87E50043 (-2015035325). To normalny koniec pracy symulatora, a aplikacja brała go za błąd kompilacji. Teraz sprawdza, czy pakiet powstał w tej kompilacji, i wtedy uznaje ją za udaną.
