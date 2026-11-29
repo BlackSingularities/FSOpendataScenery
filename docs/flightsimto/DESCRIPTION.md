@@ -5,7 +5,7 @@ Everything below is in English, ready to paste into the flightsim.to form
 
 - Screenshots: `docs/flightsimto/screenshots/` (1920×1080, captions at the bottom)
 - Poster / cover image: `docs/flightsimto/poster/FSOpendataScenery-poster-1920x1080.png` (4K version next to it)
-- Download ZIP: `FSOpendataScenery-1.0.0.zip` = installer from the GitHub release + `README.txt` from this folder
+- Download ZIP: `FSOpendataScenery-1.0.4.zip` = installer from the GitHub release + `README.txt` from this folder
 - Regenerating the images: `docs/flightsimto/generator/` (see the comment at the top of each script)
 
 ---
@@ -96,13 +96,13 @@ FS Opendata Scenery is a free, open-source Windows app that **creates scenery ad
 ### Requirements
 
 - Windows 10 or 11 (64-bit) with WebView2, which is built into Windows 11
-- **Microsoft Flight Simulator 2024**
+- **Microsoft Flight Simulator 2024** (Steam or Microsoft Store)
 - **MSFS 2024 SDK** to compile packages. It is free: in the simulator turn on *Developer Mode*, then *Help → SDK Installer*. Without the SDK the app still writes the complete project sources, which you can build later in Developer Mode.
-- MSFS must be **closed while a package is being built**, because `fspackagetool` starts its own copy of the simulator in the background.
+- MSFS must be **closed while a package is being built**, because `fspackagetool` starts its own copy of the simulator in the background. With the Microsoft Store version the Xbox app shows *"An error occurred while launching the game… Error code: (0x0)"* at the end of every build. That is normal: the app detects the finished package and carries on, and you can just close the window.
 
 ### Installation
 
-1. Download the ZIP and run `FSOpendataScenery_1.0.0_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
+1. Download the ZIP and run `FSOpendataScenery_1.0.4_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
 2. Start **FS Opendata Scenery**. Your MSFS 2024 installation, Community folder and SDK are detected automatically. You can change them in **Settings**.
 3. Create a project, choose an area, compute terrain and place lights, then press **Build and install**.
 4. Start the simulator and fly to your area.
@@ -125,6 +125,12 @@ Build the lighting test package first, look at it in the sim at night, then use 
 
 **Will it conflict with other scenery?**
 Terrain rectangles have a priority setting, and you can skip airports that already have a custom add-on by leaving them out of the area. Lights and trees only affect the area you chose.
+
+**I use the Microsoft Store version and an Xbox error window pops up during the build.**
+That is normal. The SDK starts the simulator in the background, builds the package and closes it, and then the Xbox app shows *"An error occurred while launching the game… Error code: (0x0)"*. The app checks that the package was built and finishes on its own; just close the window. If a build really fails, the app shows the errors from the simulator's validation report.
+
+**Can I edit the generated package myself?**
+Yes. Every build writes a complete MSFS 2024 SDK project (package definition, scenery XML, model library). You can open it in Developer Mode → Project Editor and keep working on it by hand. *Build → SDK sources* opens the folder.
 
 **Does it change the simulator or the files of other add-ons?**
 No. It only writes its own package into Community, and only when you choose to install it.
@@ -157,21 +163,22 @@ A: 1 m LiDAR from GUGiK in Poland, AWS Terrain Tiles and Copernicus worldwide, o
 **Q: My lamps are too bright or too dark.**
 A: Build the lighting test package, check it at night, then use Brighter / Dimmer in the Lights view.
 
+**Q: An Xbox error window appears while building with the Microsoft Store version.**
+A: That is normal: the simulator closes after compiling and the Xbox app reports it. The app finishes the build by itself; just close the window.
+
 **Q: Do I have to come back here for every update?**
 A: No. The app checks for new versions itself and updates in place.
 
 ---
 
-## Version notes – 1.0.0
+## Version notes – 1.0.4
 
-First release.
-
-- Projects with areas drawn on the map, place and airport search, KML/GeoJSON/GPX/WKT import and undo.
-- Terrain from GUGiK DTM 1 m, AWS Terrain Tiles, Copernicus GLO-30/90, your own files and WCS services, as MSFS height-map rectangles, with runway flattening, lake levelling and GeoTIFF export.
-- Lighting from OpenStreetMap: street lamps, roads, paths, car parks, pitches, platforms, fuel stations and piers, plus manual lamps and a lighting test package.
-- Obstruction lights, lighthouses and tree removal.
-- Build with the MSFS 2024 SDK, install into Community, ZIP export, 3D preview.
-- Built-in updates and feedback, English and Polish interface.
+- Packages now carry a package order hint (`CUSTOM_LOCAL_SCENERY`). Without it MSFS 2024 rejected the package during validation and no package was built.
+- The Content Manager thumbnail is 360×240, the size MSFS 2024 requires.
+- If a build fails, the app shows the errors from the simulator's validation report.
+- Microsoft Store version: the Xbox *"An error occurred while launching the game"* window at the end of a build is no longer treated as a failure. The app detects the finished package and continues on its own.
+- The MSFS 2020 SDK is recognised and the app asks for the MSFS 2024 SDK instead of failing silently.
+- Gaps in elevation data are filled, the 3D preview shows terrain at true 1:1 scale with lamps, and the updater asks for administrator rights when needed.
 
 ---
 
