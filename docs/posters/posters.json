@@ -32,7 +32,31 @@
         "kompilacja przez MSFS 2024 SDK"
       ],
       "meta": "Windows 10 i 11 · MSFS 2024",
-      "layout": "windows"
+      "layout": "windows",
+      "en": {
+        "file": "windows-portfolio-en.png",
+        "title": "Your area in MSFS 2024 *as it really is*",
+        "lead": "LiDAR terrain, real street lights from OpenStreetMap shining downwards, obstacle lights and a ready package for Community.",
+        "features": [
+          "GUGiK 1 m DEM and worldwide data",
+          "OSM street lights shining down",
+          "flattened runways",
+          "obstacle lights and lighthouses",
+          "compiled with the MSFS 2024 SDK"
+        ],
+        "meta": "Windows 10 and 11 · MSFS 2024",
+        "shots": [
+          {
+            "caption": "Lights"
+          },
+          {
+            "caption": "LiDAR terrain"
+          },
+          {
+            "caption": "3D preview"
+          }
+        ]
+      }
     },
     {
       "platform": "windows",
@@ -60,7 +84,34 @@
         "światła przeszkodowe i latarnie morskie",
         "kompilacja przez MSFS 2024 SDK"
       ],
-      "meta": "Windows 10 i 11 · MSFS 2024"
+      "meta": "Windows 10 i 11 · MSFS 2024",
+      "en": {
+        "file": "windows-en.png",
+        "title": "Your area in MSFS 2024 *as it really is*",
+        "lead": "LiDAR terrain, real street lights from OpenStreetMap shining downwards, obstacle lights and a ready package for Community.",
+        "features": [
+          "GUGiK 1 m DEM and worldwide data",
+          "OSM street lights shining down",
+          "flattened runways",
+          "obstacle lights and lighthouses",
+          "compiled with the MSFS 2024 SDK"
+        ],
+        "meta": "Windows 10 and 11 · MSFS 2024",
+        "shots": [
+          {
+            "caption": "Lights"
+          },
+          {
+            "caption": "LiDAR terrain"
+          },
+          {
+            "caption": "3D preview"
+          }
+        ]
+      }
     }
-  ]
+  ],
+  "en": {
+    "label": "scenery generator for MSFS 2024"
+  }
 }
