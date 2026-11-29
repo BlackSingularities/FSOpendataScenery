@@ -23,7 +23,7 @@
     id: 'krk', name: 'Kraków – Old Town & Wawel', note: 'Real street lamps from OSM + 1 m LiDAR terrain', created: '2026-11-18 21:02:11', updated: '2026-11-19 20:18:02',
     status: { osm: '2026-11-19 20:16:48|12124', dem: '2026-11-19 20:17:02|6|41.3', terrain: `2026-11-19 20:17:31|${sum.tiles}|${Math.round(sum.min)}|${Math.round(sum.max)}`, lights: `2026-11-19 20:17:40|${D.lights.dots.length}|${D.lights.models}` },
   });
-  krk.package = { ...(krk.package || {}), name: 'fsos-scenery-krakow-old-town', title: 'Kraków – Old Town & Wawel (lights + LiDAR terrain)', creator: 'FS Opendata Scenery', version: '1.0.4' };
+  krk.package = { ...(krk.package || {}), name: 'fsos-scenery-krakow-old-town', title: 'Kraków – Old Town & Wawel (lights + LiDAR terrain)', creator: 'FS Opendata Scenery', version: '1.1.0' };
   krk.vegetation = { ...(krk.vegetation || {}), enabled: true };
 
   const samples = [
@@ -59,7 +59,7 @@
   let settings = { language: PL ? 'pl' : 'en', theme: qs.get('theme') || 'dark', accent: qs.get('accent') || 'amber', autoUpdateCheck: false, sdkPath: '', communityPath: '', buildStore: 'auto', installMode: 'link', overpassUrl: '', mapStyle: qs.get('map') || 'dark', creator: 'FS Opendata Scenery', lastProject: 'krk', onboarded: !qs.has('welcome'), keepSources: true };
   const community = 'F:\\MSFS 2024\\Community';
   const R = {
-    app_info: { version: '1.0.4', installKind: 'nsis', dataDir: 'C:\\Users\\pilot\\AppData\\Roaming\\com.blacksingularities.fsopendatascenery', cacheDir: 'C:\\Users\\pilot\\AppData\\Local\\FS Opendata Scenery\\cache', airports: 83112, crs: [[4326, 'WGS 84'], [2180, 'PL-1992'], [32634, 'UTM 34N'], [2056, 'CH1903+ / LV95'], [28992, 'RD New'], [27700, 'British National Grid']] },
+    app_info: { version: '1.1.0', installKind: 'nsis', dataDir: 'C:\\Users\\pilot\\AppData\\Roaming\\com.blacksingularities.fsopendatascenery', cacheDir: 'C:\\Users\\pilot\\AppData\\Local\\FS Opendata Scenery\\cache', airports: 83112, crs: [[4326, 'WGS 84'], [2180, 'PL-1992'], [32634, 'UTM 34N'], [2056, 'CH1903+ / LV95'], [28992, 'RD New'], [27700, 'British National Grid']] },
     get_settings: () => settings,
     save_settings: (a) => (settings = a.settings),
     env_status: { installs: [{ label: 'MSFS 2024 · Steam', store: 'steam', root: 'F:\\MSFS 2024' }], community, communityOk: true, sdk: { root: 'C:\\MSFS 2024 SDK', packageTool: 'C:\\MSFS 2024 SDK\\Tools\\bin\\fspackagetool.exe', version: '1.4.12' }, simRunning: false },
@@ -82,13 +82,13 @@
     build_log: '',
     cache_info: [['wcs-gugik-2180', 186e6], ['terrarium', 41e6], ['copernicus30', 12e6], ['overpass', 22e6]],
     search_airports: [], search_places: [], dem_file_info: null,
-    check_update: { available: false, version: '1.0.4', current: '1.0.4', notes: '', url: '' },
+    check_update: { available: false, version: '1.1.0', current: '1.1.0', notes: '', url: '' },
   };
   window.__TAURI__ = {
     core: { invoke: async (cmd, args) => { const v = R[cmd]; if (v === undefined) { console.warn('mock: no', cmd); return null; } return JSON.parse(JSON.stringify(typeof v === 'function' ? v(args || {}) : v) ?? 'null'); } },
     event: { listen: async () => () => {} },
     dialog: { open: async () => null, save: async () => null, ask: async () => false, message: async () => {} },
     opener: { openUrl: async () => {}, openPath: async () => {}, revealItemInDir: async () => {} },
-    app: { getVersion: async () => '1.0.4' },
+    app: { getVersion: async () => '1.1.0' },
   };
 })();

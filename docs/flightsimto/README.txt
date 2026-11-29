@@ -1,4 +1,4 @@
-FS Opendata Scenery 1.0.4
+FS Opendata Scenery 1.1.0
 Terrain, street lights and obstacles from open data for MSFS 2024
 Design and development: redzikowski.com
 
@@ -6,7 +6,7 @@ Design and development: redzikowski.com
  WHAT'S INSIDE
 ==============================================================================
 
-  FSOpendataScenery_1.0.4_x64-setup.exe   Windows program (installer)
+  FSOpendataScenery_1.1.0_x64-setup.exe   Windows program (installer)
   README.txt                              this file
 
 FS Opendata Scenery is a standalone Windows program that MAKES scenery
@@ -17,7 +17,7 @@ in your Community folder.
  1. INSTALL
 ==============================================================================
 
-1. Run FSOpendataScenery_1.0.4_x64-setup.exe and follow the installer.
+1. Run FSOpendataScenery_1.1.0_x64-setup.exe and follow the installer.
    If Windows SmartScreen warns about the file: More info -> Run anyway.
 2. Start FS Opendata Scenery. Your MSFS 2024 installation, the Community
    folder and the MSFS 2024 SDK are detected automatically. You can change
@@ -48,9 +48,11 @@ Just close the window.
 
 1. Home -> New project. Draw a rectangle or polygon on the map, search for
    a town, or take a circle around an airport.
-2. Terrain -> Compute terrain. In Poland the 1 m LiDAR model from GUGiK is
-   used; elsewhere AWS Terrain Tiles / Copernicus, or your own GeoTIFF,
-   ASC, XYZ or HGT files.
+2. Terrain -> Compute terrain. The sources are picked for your location:
+   national LiDAR (GUGiK in Poland, AHN in the Netherlands, ČÚZK in
+   Czechia, USGS 3DEP in the USA), Mapterhorn with LiDAR for most of
+   Europe, Japan and New Zealand, 30 m data elsewhere, or your own
+   GeoTIFF, ASC, XYZ or HGT files.
 3. Lights -> Place lights. Real street lamps and lit roads come from
    OpenStreetMap.
 4. Objects -> obstruction lights, lighthouses and tree removal (optional).
@@ -89,7 +91,8 @@ Settings) and installs it in place. Your projects and settings stay.
 - Website: https://redzikowski.com/portfolio/fsopendatascenery
 - Source code (MIT): https://github.com/BlackSingularities/FSOpendataScenery
 
-Map data (c) OpenStreetMap contributors (ODbL). Elevation data: GUGiK,
+Map data (c) OpenStreetMap contributors (ODbL). Elevation data: Mapterhorn
+(sources: mapterhorn.com/attribution), AHN (CC0), CUZK, USGS 3DEP, GUGiK,
 Copernicus DEM (c) DLR e.V., (c) Airbus Defence and Space, ESA,
 AWS Terrain Tiles (Mapzen / AWS Open Data). Airports: OurAirports.
 Microsoft Flight Simulator is a trademark of Microsoft Corporation.

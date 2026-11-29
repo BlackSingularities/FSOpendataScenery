@@ -5,7 +5,7 @@ Everything below is in English, ready to paste into the flightsim.to form
 
 - Screenshots: `docs/flightsimto/screenshots/` (1920×1080, captions at the bottom)
 - Poster / cover image: `docs/flightsimto/poster/FSOpendataScenery-poster-1920x1080.png` (4K version next to it)
-- Download ZIP: `FSOpendataScenery-1.0.4.zip` = installer from the GitHub release + `README.txt` from this folder
+- Download ZIP: `FSOpendataScenery-1.1.0.zip` = installer from the GitHub release + `README.txt` from this folder
 - Regenerating the images: `docs/flightsimto/generator/` (see the comment at the top of each script)
 
 ---
@@ -16,7 +16,7 @@ FS Opendata Scenery – terrain, street lights and obstacles from open data for 
 
 ## Short description
 
-Make your own scenery add-ons from free open data. Draw an area on the map and the app builds more accurate terrain (1 m LiDAR in Poland, free DEMs worldwide or your own files), places real street lamps from OpenStreetMap with light pointing down, adds obstruction lights and lighthouses, clears trees from roads and water, and compiles a ready Community package. Free, open source, updates itself.
+Make your own scenery add-ons from free open data. Draw an area on the map and the app builds more accurate terrain (national LiDAR for most of Europe, the USA and Japan, 30 m data everywhere else, or your own files), places real street lamps from OpenStreetMap with light pointing down, adds obstruction lights and lighthouses, clears trees from roads and water, and compiles a ready Community package. Free, open source, updates itself.
 
 ## Compatibility
 
@@ -28,7 +28,7 @@ Utilities / Tools (scenery tool)
 
 ## Keywords (Search Keywords)
 
-scenery generator, terrain, mesh, heightmap, lidar, dem, elevation, street lights, night lighting, openstreetmap, osm, obstruction lights, lighthouse, tree removal, exclusion, community folder, sdk, fspackagetool, poland, utility, tool, free, open source, msfs 2024
+scenery generator, terrain, mesh, heightmap, lidar, dem, elevation, mapterhorn, ahn, usgs 3dep, europe, usa, street lights, night lighting, openstreetmap, osm, obstruction lights, lighthouse, tree removal, exclusion, community folder, sdk, fspackagetool, poland, utility, tool, free, open source, msfs 2024
 
 ---
 
@@ -48,11 +48,13 @@ FS Opendata Scenery is a free, open-source Windows app that **creates scenery ad
 ### 🏔️ Terrain
 
 - **Sources in the order you choose.** At every point the first source with data wins:
-  - **GUGiK DTM 1 m**: the whole of Poland, LiDAR, streamed straight from the Geoportal
-  - **AWS Terrain Tiles**: worldwide (SRTM, EU-DEM, USGS 3DEP, LiDAR for the UK, Austria, Norway, New Zealand and more)
-  - **Copernicus GLO-30 / GLO-90**
-  - **Your own files**: GeoTIFF, ESRI ASCII Grid, XYZ, SRTM HGT, also zipped (for example LiDAR from swisstopo, AHN, data.gov.uk or other national portals)
+  - **Mapterhorn**: worldwide. National LiDAR models from 0.25 to 5 m for Germany, Austria, Switzerland, France, Spain, Italy, the UK, the Benelux, the Nordic countries, Poland, Czechia, Slovakia, Slovenia, the USA, Japan, New Zealand and more, and 30 m everywhere else. The app checks how detailed the data around your area is and downloads the right level.
+  - **National LiDAR services**, streamed directly: **GUGiK DTM 1 m** (Poland), **AHN 0.5 m** (Netherlands), **ČÚZK DMR 5G 2 m** (Czechia) and **USGS 3DEP** (USA, 1 m where available)
+  - **AWS Terrain Tiles** and **Copernicus GLO-30 / GLO-90**
+  - **Your own files**: GeoTIFF, ESRI ASCII Grid, XYZ, SRTM HGT, also zipped (for example LiDAR from swisstopo or any other national portal)
   - **Your own WCS 1.0 service**
+- **Sensible defaults wherever you are.** The app picks the sources and the grid step from the location of your area: national LiDAR and a 3 m grid in Poland, the Netherlands, Czechia and the USA, Mapterhorn and 5 m in the rest of Europe, Japan and New Zealand, 10 m elsewhere. Areas on a border get both national services.
+- **Robust downloads.** If a service is down or does not respond, it is skipped after a few attempts and the terrain is computed from the next sources, so a slow server never blocks your build.
 - **More than 20 coordinate systems built in**, no GDAL required: WGS 84, Web Mercator, UTM / ETRS89-UTM, Polish PL-1992 and PL-2000, Swiss LV95/LV03, Dutch RD, British National Grid, SWEREF99, ETRS-TM35FIN, D96/TM, NZTM and more. The system is read from GeoTIFF and `.prj` files.
 - MSFS height-map rectangles with no seams: grid step from 1 to 30 m, a smooth transition (falloff) to the default terrain, and priority.
 - **Runways from OSM are flattened**: the length profile follows the real runway, the cross-section is level, and the edges and thresholds blend in smoothly. No more LiDAR bumps under your wheels.
@@ -102,7 +104,7 @@ FS Opendata Scenery is a free, open-source Windows app that **creates scenery ad
 
 ### Installation
 
-1. Download the ZIP and run `FSOpendataScenery_1.0.4_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
+1. Download the ZIP and run `FSOpendataScenery_1.1.0_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
 2. Start **FS Opendata Scenery**. Your MSFS 2024 installation, Community folder and SDK are detected automatically. You can change them in **Settings**.
 3. Create a project, choose an area, compute terrain and place lights, then press **Build and install**.
 4. Start the simulator and fly to your area.
@@ -115,7 +117,7 @@ Do **not** put this app in your Community folder. It is a standalone Windows pro
 No. It is a tool that *makes* scenery packages for any area you choose. The packages are yours to use or share.
 
 **Where does the terrain data come from, and how good is it?**
-In Poland the app uses the 1 m LiDAR terrain model from GUGiK. Elsewhere it uses AWS Terrain Tiles (from about 1 m to 30 m, depending on the country) and Copernicus 30 m, or your own LiDAR files, which are often available for free from national geoportals.
+From free national LiDAR models wherever they exist: through Mapterhorn for most of Europe, the USA, Japan and New Zealand (0.25–5 m), and directly from GUGiK (Poland, 1 m), AHN (Netherlands, 0.5 m), ČÚZK (Czechia, 2 m) and USGS 3DEP (USA). Elsewhere you get 30 m data from Copernicus, or you can add your own LiDAR files.
 
 **Do I need the SDK?**
 Only to compile the final package. The free MSFS 2024 SDK is installed from Developer Mode in the simulator. Without it you get the complete project sources.
@@ -142,7 +144,7 @@ Found a bug or have an idea? Use **Report a problem or suggest a feature** in th
 - Website: https://redzikowski.com/portfolio/fsopendatascenery
 - Source code (MIT): https://github.com/BlackSingularities/FSOpendataScenery
 
-*Map data © OpenStreetMap contributors (ODbL). Elevation data: GUGiK, Copernicus DEM (© DLR e.V., © Airbus Defence and Space, ESA), AWS Terrain Tiles (Mapzen / AWS Open Data). Airports: OurAirports (public domain). Microsoft Flight Simulator is a trademark of Microsoft Corporation. FS Opendata Scenery is an independent project and is not affiliated with Microsoft or Asobo Studio.*
+*Map data © OpenStreetMap contributors (ODbL). Elevation data: Mapterhorn (sources listed at mapterhorn.com/attribution), GUGiK, AHN (Rijkswaterstaat, CC0), ČÚZK, USGS 3DEP, Copernicus DEM (© DLR e.V., © Airbus Defence and Space, ESA), AWS Terrain Tiles (Mapzen / AWS Open Data). Airports: OurAirports (public domain). Microsoft Flight Simulator is a trademark of Microsoft Corporation. FS Opendata Scenery is an independent project and is not affiliated with Microsoft or Asobo Studio.*
 
 ---
 
@@ -158,7 +160,7 @@ A: Microsoft Flight Simulator 2024. Packages are compiled with the MSFS 2024 SDK
 A: Only to compile the final package. It is free: Developer Mode → Help → SDK Installer.
 
 **Q: Where does the terrain come from?**
-A: 1 m LiDAR from GUGiK in Poland, AWS Terrain Tiles and Copernicus worldwide, or your own GeoTIFF/ASC/XYZ/HGT files.
+A: National LiDAR wherever it exists (Mapterhorn for most of Europe, the USA, Japan and NZ, plus GUGiK, AHN, ČÚZK and USGS 3DEP directly), 30 m Copernicus elsewhere, or your own GeoTIFF/ASC/XYZ/HGT files.
 
 **Q: My lamps are too bright or too dark.**
 A: Build the lighting test package, check it at night, then use Brighter / Dimmer in the Lights view.
@@ -171,14 +173,13 @@ A: No. The app checks for new versions itself and updates in place.
 
 ---
 
-## Version notes – 1.0.4
+## Version notes – 1.1.0
 
-- Packages now carry a package order hint (`CUSTOM_LOCAL_SCENERY`). Without it MSFS 2024 rejected the package during validation and no package was built.
-- The Content Manager thumbnail is 360×240, the size MSFS 2024 requires.
-- If a build fails, the app shows the errors from the simulator's validation report.
-- Microsoft Store version: the Xbox *"An error occurred while launching the game"* window at the end of a build is no longer treated as a failure. The app detects the finished package and continues on its own.
-- The MSFS 2020 SDK is recognised and the app asks for the MSFS 2024 SDK instead of failing silently.
-- Gaps in elevation data are filled, the 3D preview shows terrain at true 1:1 scale with lamps, and the updater asks for administrator rights when needed.
+- **Mapterhorn**, a new worldwide elevation source: open terrain tiles combining national LiDAR models (0.25–5 m in most of Europe, the USA, Japan, New Zealand and more) with a 30 m base everywhere else.
+- New national LiDAR sources next to GUGiK (Poland): **AHN** (Netherlands, 0.5 m), **ČÚZK DMR 5G** (Czechia, 2 m) and **USGS 3DEP** (USA, 1 m where available).
+- Default sources and grid step now depend on where your area is, not only on Poland.
+- A service that is down no longer blocks terrain: it is skipped after a few attempts and the next sources fill in.
+- Since 1.0.0: packages carry a package order hint (MSFS 2024 rejected them without one), a 360×240 thumbnail, validation errors are shown when a build fails, and the Microsoft Store build ends cleanly despite the Xbox error window.
 
 ---
 
@@ -188,7 +189,7 @@ A: No. The app checks for new versions itself and updates in place.
 | --- | --- |
 | `01-lights-night.png` | Kraków Old Town: 3,143 lights, including 1,751 real street lamps from OpenStreetMap |
 | `07-lights-satellite.png` | Real lamp positions over the Main Market Square, on satellite imagery |
-| `02-terrain-lidar.png` | 1 m LiDAR terrain: Wawel Hill, the Vistula embankments and the old city walls |
+| `02-terrain-lidar.png` | LiDAR terrain: Wawel Hill, the Vistula embankments and the old city walls, with the new source list |
 | `03-3d-night.png` | 3D preview by night: terrain and every lamp before you build |
 | `04-3d-day.png` | 3D preview by day with height exaggeration |
 | `05-dashboard.png` | Dashboard: projects, simulator, Community folder and SDK at a glance |
