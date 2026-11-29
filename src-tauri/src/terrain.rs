@@ -167,6 +167,22 @@ pub fn build_mosaic(cfg: &TerrainCfg, cache: &Path, area: &BBox, warnings: &mut 
                     sources.push(Box::new(dem::Wcs::gugik(cache, cfg.resolution)));
                 }
             }
+            "ahn" => {
+                if dem::NETHERLANDS.intersects(area) {
+                    sources.push(Box::new(dem::Wcs::ahn(cache, cfg.resolution)));
+                }
+            }
+            "cuzk" => {
+                if dem::CZECHIA.intersects(area) {
+                    sources.push(Box::new(dem::Wcs::cuzk(cache, cfg.resolution, lat)));
+                }
+            }
+            "usgs3dep" => {
+                if dem::USA.intersects(area) {
+                    sources.push(Box::new(dem::Wcs::usgs(cache, cfg.resolution, lat)));
+                }
+            }
+            "mapterhorn" => sources.push(Box::new(dem::Mapterhorn::new(cache, cfg.resolution, area))),
             "wcs" => {
                 if !cfg.wcs_url.trim().is_empty() && !cfg.wcs_coverage.trim().is_empty() && cfg.wcs_epsg > 0 {
                     match dem::Wcs::new("wcs", "WCS", cfg.wcs_url.trim(), cfg.wcs_coverage.trim(), cfg.wcs_epsg, cache, cfg.resolution, None) {
@@ -182,17 +198,18 @@ pub fn build_mosaic(cfg: &TerrainCfg, cache: &Path, area: &BBox, warnings: &mut 
         }
     }
     // Uzupełnianie braków: na końcu kolejki globalne źródła, których użytkownik nie wybrał.
-    // Wygrywają tylko tam, gdzie wcześniejsze nie mają danych (np. poza Polską przy NMT GUGiK).
+    // Wygrywają tylko tam, gdzie wcześniejsze nie mają danych (np. poza Polską przy NMT GUGiK,
+    // pod budynkami w AHN albo gdy krajowa usługa nie odpowiada).
     if cfg.fill_gaps {
+        if !cfg.sources.iter().any(|s| s == "mapterhorn") {
+            sources.push(Box::new(dem::Mapterhorn::new(cache, cfg.resolution, area)));
+        }
         if !cfg.sources.iter().any(|s| s == "terrarium") {
             sources.push(Box::new(dem::Terrarium::new(cache, cfg.resolution, lat)));
         }
-        if !cfg.sources.iter().any(|s| s == "copernicus30") {
-            sources.push(Box::new(dem::Copernicus::new(cache, false)));
-        }
     }
     if sources.is_empty() {
-        return Err("Brak źródeł danych wysokościowych dla tego obszaru – włącz AWS Terrain Tiles albo dodaj własny plik".into());
+        return Err("Brak źródeł danych wysokościowych dla tego obszaru – włącz Mapterhorn albo dodaj własny plik".into());
     }
     Ok(Mosaic { sources, offset: cfg.offset as f32 })
 }

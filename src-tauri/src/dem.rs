@@ -1,7 +1,9 @@
 //! Numeryczne modele terenu: wspólny raster, czytniki plików (GeoTIFF, ESRI ASCII Grid, XYZ,
 //! SRTM HGT, także w archiwach ZIP) i źródła sieciowe z pamięcią podręczną na dysku:
 //!  - NMT GUGiK 1 m (WCS, cała Polska, bez klucza),
+//!  - krajowe modele LiDAR: AHN (Holandia, WCS), ČÚZK DMR5G (Czechy) i USGS 3DEP (USA) – usługi ArcGIS ImageServer,
 //!  - dowolna usługa WCS 1.0 (dla zaawansowanych),
+//!  - Mapterhorn (cały świat; LiDAR 0,25–5 m w większości Europy, USA, Japonii, NZ, baza Copernicus 30 m),
 //!  - AWS Terrain Tiles / Terrarium (cały świat; m.in. 3DEP, EU-DEM, LiDAR UK, Austria, Norwegia, NZ),
 //!  - Copernicus GLO-30 / GLO-90 (cały świat, model powierzchni – z budynkami i lasem).
 //!
@@ -13,6 +15,7 @@ use crate::proj::Crs;
 use std::collections::{HashMap, VecDeque};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Raster wysokości w dowolnym obsługiwanym układzie. Wiersz 0 jest na górze (północ).
@@ -678,6 +681,215 @@ impl Source for Terrarium {
     }
 }
 
+// ── Mapterhorn ──
+
+/// Kafle Mapterhorn: 512 px, kodowanie Terrarium w bezstratnym WebP. Z0–12 pokrywa cały
+/// świat (Copernicus 30 m), wyższe poziomy – tylko tam, gdzie są dane krajowe (LiDAR).
+/// Gdy kafla na żądanym poziomie nie ma, schodzimy do niższego (rodzica).
+pub struct Mapterhorn {
+    dir: PathBuf,
+    /// Najgłębszy poziom, z którego bierzemy dane.
+    z: u32,
+    cache: ChunkCache,
+    fails: AtomicUsize,
+}
+
+pub const MAPTERHORN_URL: &str = "https://tiles.mapterhorn.com";
+const MT_BASE_Z: u32 = 12;
+const MT_MAX_Z: u32 = 17;
+const MT_TILE: f64 = 512.0;
+const WEB_MERCATOR_CIRCUMFERENCE: f64 = 40_075_016.686;
+
+impl Mapterhorn {
+    /// Poziom dobrany do kroku siatki (piksel nie większy niż ~0,6 kroku), ograniczony do tego,
+    /// co faktycznie jest w okolicy obszaru (sprawdzamy kilka kafli – zostają w pamięci podręcznej).
+    pub fn new(cache_root: &Path, resolution: f64, area: &BBox) -> Self {
+        let lat = area.center().lat;
+        let px0 = WEB_MERCATOR_CIRCUMFERENCE / MT_TILE * lat.to_radians().cos();
+        let want = (px0 / (resolution * 0.6).max(0.2)).log2().ceil() as i64;
+        let z = want.clamp(MT_BASE_Z as i64, MT_MAX_Z as i64) as u32;
+        let mut s = Self { dir: cache_root.join("mapterhorn"), z, cache: ChunkCache::new(64), fails: AtomicUsize::new(0) };
+        s.z = s.probe(area);
+        s
+    }
+
+    fn tile_xy(z: u32, p: LatLon) -> (f64, f64) {
+        let n = 2f64.powi(z as i32) * MT_TILE;
+        let x = (p.lon + 180.0) / 360.0 * n;
+        let lat = p.lat.clamp(-85.05, 85.05).to_radians();
+        let y = (1.0 - (lat.tan() + 1.0 / lat.cos()).ln() / std::f64::consts::PI) / 2.0 * n;
+        (x, y)
+    }
+
+    fn key(z: u32, x: i64, y: i64) -> String {
+        format!("{z}-{x}-{y}")
+    }
+
+    fn parse(key: &str) -> Option<(u32, i64, i64)> {
+        let mut it = key.split('-');
+        Some((it.next()?.parse().ok()?, it.next()?.parse().ok()?, it.next()?.parse().ok()?))
+    }
+
+    /// Najgłębszy poziom ≤ żądanego, na którym istnieje kafel w środku albo w rogach obszaru.
+    fn probe(&self, area: &BBox) -> u32 {
+        let pts = [area.center(), LatLon::new(area.south, area.west), LatLon::new(area.south, area.east), LatLon::new(area.north, area.west), LatLon::new(area.north, area.east)];
+        for z in (MT_BASE_Z + 1..=self.z).rev() {
+            let mut net_error = false;
+            for p in pts {
+                let (x, y) = Self::tile_xy(z, p);
+                let key = Self::key(z, (x / MT_TILE).floor() as i64, (y / MT_TILE).floor() as i64);
+                let path = cache_file(&self.dir, &key, "webp");
+                if path.exists() {
+                    return z;
+                }
+                if path.with_extension("missing").exists() {
+                    continue;
+                }
+                match self.download(&key) {
+                    Ok(true) => return z,
+                    Ok(false) => {}
+                    Err(_) => net_error = true,
+                }
+            }
+            if net_error {
+                // Bez sieci nie zgadujemy – zostaje żądany poziom, braki uzupełnią rodzice.
+                return self.z;
+            }
+        }
+        MT_BASE_Z
+    }
+
+    /// Pobranie jednego kafla; `Ok(false)` – kafla nie ma (poza zasięgiem danych tego poziomu).
+    fn download(&self, key: &str) -> Result<bool, String> {
+        let path = cache_file(&self.dir, key, "webp");
+        let (z, x, y) = Self::parse(key).ok_or("zły klucz kafla")?;
+        let url = format!("{MAPTERHORN_URL}/{z}/{x}/{y}.webp");
+        match net::get_with(&url, 60, 3)? {
+            net::Fetched::Ok(b) => {
+                crate::store::write_atomic(&path, &b)?;
+                Ok(true)
+            }
+            net::Fetched::Missing => {
+                mark_missing(&path)?;
+                Ok(false)
+            }
+        }
+    }
+
+    fn tile(&self, z: u32, tx: i64, ty: i64) -> Option<Arc<Raster>> {
+        let key = Self::key(z, tx, ty);
+        self.cache.get(&key, || {
+            let path = cache_file(&self.dir, &key, "webp");
+            if path.with_extension("missing").exists() {
+                return None;
+            }
+            if !path.exists() && (self.fails.load(Ordering::Relaxed) >= MAX_FAILS || !matches!(self.download(&key), Ok(true))) {
+                return None;
+            }
+            let img = image::open(&path).ok()?.to_rgb8();
+            let (w, h) = img.dimensions();
+            let data: Vec<f32> = img.pixels().map(|p| p[0] as f32 * 256.0 + p[1] as f32 + p[2] as f32 / 256.0 - 32768.0).collect();
+            Raster::new(w as usize, h as usize, data, 4326, 0.0, 0.0, 1.0, 1.0, None).ok()
+        })
+    }
+
+    /// Piksel w globalnych współrzędnych poziomu `z`.
+    fn px(&self, z: u32, gx: i64, gy: i64) -> Option<f32> {
+        let t = MT_TILE as i64;
+        let max = 2i64.pow(z) * t;
+        if gy < 0 || gy >= max {
+            return None;
+        }
+        let gx = gx.rem_euclid(max);
+        self.tile(z, gx.div_euclid(t), gy.div_euclid(t))?.get(gx.rem_euclid(t) as isize, gy.rem_euclid(t) as isize)
+    }
+
+    /// Interpolacja dwuliniowa na poziomie `z`; brakujący sąsiedzi (krawędź zasięgu danych)
+    /// są pomijani z wagami, a bez kafla w samym punkcie – `None`.
+    fn sample_z(&self, z: u32, p: LatLon) -> Option<f32> {
+        let (x, y) = Self::tile_xy(z, p);
+        let t = MT_TILE as i64;
+        let (cx, cy) = (x.floor() as i64, y.floor() as i64);
+        self.tile(z, cx.div_euclid(t), cy.div_euclid(t))?;
+        let (fx, fy) = (x - 0.5, y - 0.5);
+        let (i, j) = (fx.floor() as i64, fy.floor() as i64);
+        let (tx, ty) = (fx - i as f64, fy - j as f64);
+        let mut acc = 0.0;
+        let mut wsum = 0.0;
+        for (di, dj, w) in [(0, 0, (1.0 - tx) * (1.0 - ty)), (1, 0, tx * (1.0 - ty)), (0, 1, (1.0 - tx) * ty), (1, 1, tx * ty)] {
+            if let Some(v) = self.px(z, i + di, j + dj) {
+                acc += v as f64 * w;
+                wsum += w;
+            }
+        }
+        (wsum > 1e-6).then(|| (acc / wsum) as f32)
+    }
+}
+
+impl Source for Mapterhorn {
+    fn id(&self) -> String {
+        "mapterhorn".into()
+    }
+    fn label(&self) -> String {
+        format!("Mapterhorn (z{})", self.z)
+    }
+    fn chunks(&self, b: &BBox) -> Vec<String> {
+        let (x0, y0) = Self::tile_xy(self.z, LatLon::new(b.north, b.west));
+        let (x1, y1) = Self::tile_xy(self.z, LatLon::new(b.south, b.east));
+        let mut out = vec![];
+        for ty in (y0 / MT_TILE).floor() as i64..=(y1 / MT_TILE).floor() as i64 {
+            for tx in (x0 / MT_TILE).floor() as i64..=(x1 / MT_TILE).floor() as i64 {
+                out.push(Self::key(self.z, tx, ty));
+            }
+        }
+        out
+    }
+    fn cached(&self, key: &str) -> bool {
+        let p = cache_file(&self.dir, key, "webp");
+        p.exists() || p.with_extension("missing").exists()
+    }
+    /// Kafel na żądanym poziomie, a gdy go nie ma – kolejni rodzice aż do bazy z0–12.
+    fn fetch(&self, key: &str) -> Result<u64, String> {
+        let (mut z, mut x, mut y) = Self::parse(key).ok_or("zły klucz kafla")?;
+        loop {
+            let k = Self::key(z, x, y);
+            let path = cache_file(&self.dir, &k, "webp");
+            if path.exists() {
+                return Ok(0);
+            }
+            if !path.with_extension("missing").exists() {
+                if self.fails.load(Ordering::Relaxed) >= MAX_FAILS {
+                    return Err("Mapterhorn nie odpowiada".into());
+                }
+                match self.download(&k) {
+                    Ok(true) => {
+                        self.fails.store(0, Ordering::Relaxed);
+                        return Ok(std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0));
+                    }
+                    Ok(false) => self.fails.store(0, Ordering::Relaxed),
+                    Err(e) => {
+                        self.fails.fetch_add(1, Ordering::Relaxed);
+                        return Err(e);
+                    }
+                }
+            }
+            if z <= MT_BASE_Z {
+                return Ok(0);
+            }
+            (z, x, y) = (z - 1, x.div_euclid(2), y.div_euclid(2));
+        }
+    }
+    fn sample(&self, p: LatLon) -> Option<f32> {
+        (MT_BASE_Z..=self.z).rev().find_map(|z| self.sample_z(z, p))
+    }
+    fn covers(&self, _b: &BBox) -> bool {
+        true
+    }
+    fn resolution(&self) -> f64 {
+        WEB_MERCATOR_CIRCUMFERENCE / MT_TILE / 2f64.powi(self.z as i32) * 0.65
+    }
+}
+
 // ── Copernicus GLO-30 / GLO-90 ──
 
 pub struct Copernicus {
@@ -785,15 +997,64 @@ pub struct Wcs {
     dir: PathBuf,
     envelope: Option<BBox>,
     cache: ChunkCache,
+    /// Usługa ArcGIS ImageServer (`exportImage`) zamiast WCS 1.0.
+    arcgis: bool,
+    /// Wartość oznaczająca brak danych, gdy serwer jej nie podaje (ČÚZK zwraca 0 poza Czechami).
+    nodata: Option<f32>,
+    /// Kolejne nieudane pobrania – po kilku źródło uznajemy za niedostępne w tym przebiegu.
+    fails: AtomicUsize,
 }
+
+/// Po tylu kolejnych błędach (np. zawieszona usługa) źródło przestaje pobierać,
+/// a mozaika bierze dane z następnych źródeł.
+const MAX_FAILS: usize = 3;
 
 pub const GUGIK_URL: &str = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF";
 pub const GUGIK_COVERAGE: &str = "DTM_PL-KRON86-NH_TIFF";
 pub const POLAND: BBox = BBox { south: 48.64, west: 13.70, north: 55.04, east: 24.87 };
+pub const NETHERLANDS: BBox = BBox { south: 50.70, west: 3.20, north: 53.70, east: 7.30 };
+pub const CZECHIA: BBox = BBox { south: 48.50, west: 12.05, north: 51.10, east: 18.90 };
+/// USA bez Alaski i Hawajów (3DEP ma je w niższej rozdzielczości – tam wystarcza Mapterhorn).
+pub const USA: BBox = BBox { south: 24.3, west: -125.0, north: 49.5, east: -66.8 };
+pub const AHN_URL: &str = "https://service.pdok.nl/rws/ahn/wcs/v1_0";
+pub const CUZK_URL: &str = "https://ags.cuzk.cz/arcgis2/rest/services/dmr5g/ImageServer";
+pub const USGS_URL: &str = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer";
+
+/// Krajowe źródła sieciowe: identyfikator, zasięg.
+pub const NATIONAL: [(&str, BBox); 4] = [("gugik", POLAND), ("ahn", NETHERLANDS), ("cuzk", CZECHIA), ("usgs3dep", USA)];
 
 impl Wcs {
     pub fn gugik(cache_root: &Path, resolution: f64) -> Self {
         Self::new("gugik", "NMT GUGiK", GUGIK_URL, GUGIK_COVERAGE, 2180, cache_root, resolution, Some(POLAND)).expect("EPSG:2180")
+    }
+
+    /// AHN – holenderski model terenu z LiDAR 0,5 m (DTM, bez budynków; dziury pod budynkami
+    /// i na wodzie wypełniają kolejne źródła).
+    pub fn ahn(cache_root: &Path, resolution: f64) -> Self {
+        Self::new("ahn", "AHN (Nederland)", AHN_URL, "dtm_05m", 28992, cache_root, resolution, Some(NETHERLANDS)).expect("EPSG:28992")
+    }
+
+    /// ČÚZK DMR 5G – czeski model terenu z LiDAR (siatka 2 m). Poza Czechami usługa zwraca 0.
+    pub fn cuzk(cache_root: &Path, resolution: f64, lat: f64) -> Self {
+        let mut s = Self::new_arcgis("cuzk", "ČÚZK DMR 5G", CUZK_URL, cache_root, resolution.max(2.0), lat, Some(CZECHIA));
+        s.nodata = Some(0.0);
+        s
+    }
+
+    /// USGS 3DEP – model terenu USA (LiDAR 1 m tam, gdzie jest, wszędzie co najmniej 10 m).
+    pub fn usgs(cache_root: &Path, resolution: f64, lat: f64) -> Self {
+        Self::new_arcgis("usgs3dep", "USGS 3DEP", USGS_URL, cache_root, resolution, lat, Some(USA))
+    }
+
+    /// Usługa ArcGIS ImageServer: pobieramy w Web Mercator (serwer przelicza), krok siatki
+    /// powiększony o 1/cos(φ), żeby na ziemi wypadał zadany.
+    fn new_arcgis(id: &str, label: &str, url: &str, cache_root: &Path, resolution: f64, lat: f64, envelope: Option<BBox>) -> Self {
+        let mut s = Self::new(id, label, url, "", 3857, cache_root, resolution, envelope).expect("EPSG:3857");
+        let k = 1.0 / lat.to_radians().cos().max(0.2);
+        s.res *= k;
+        s.dir = s.dir.with_file_name(format!("{}", (s.res * 1000.0).round() as u64));
+        s.arcgis = true;
+        s
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -815,6 +1076,9 @@ impl Wcs {
             dir: cache_root.join(format!("wcs-{}-{}", id, &tag[..tag.len().min(10)])).join(format!("{}", (res * 1000.0).round() as u64)),
             envelope,
             cache: ChunkCache::new(48),
+            arcgis: false,
+            nodata: None,
+            fails: AtomicUsize::new(0),
         })
     }
 
@@ -873,15 +1137,35 @@ impl Source for Wcs {
         if path.exists() {
             return Ok(0);
         }
+        if self.fails.load(Ordering::Relaxed) >= MAX_FAILS {
+            return Err(format!("{} nie odpowiada – używam kolejnych źródeł", self.label));
+        }
         let (ix, iy) = key.split_once('_').and_then(|(a, b)| Some((a.parse::<i64>().ok()?, b.parse::<i64>().ok()?))).ok_or("zły klucz")?;
         let s = self.size();
         let (x0, y0) = (ix as f64 * s, iy as f64 * s);
         let (x1, y1) = (x0 + s, y0 + s);
-        let url = format!(
-            "{}?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE={}&CRS=EPSG:{}&BBOX={},{},{},{}&WIDTH={}&HEIGHT={}&FORMAT=image/tiff",
-            self.url, self.coverage, self.epsg, x0, y0, x1, y1, self.px, self.px
-        );
-        match net::get(&url)? {
+        let url = if self.arcgis {
+            format!(
+                "{}/exportImage?bbox={},{},{},{}&bboxSR=3857&imageSR=3857&size={},{}&format=tiff&pixelType=F32&noDataInterpretation=esriNoDataMatchAny&f=image",
+                self.url, x0, y0, x1, y1, self.px, self.px
+            )
+        } else {
+            format!(
+                "{}?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE={}&CRS=EPSG:{}&BBOX={},{},{},{}&WIDTH={}&HEIGHT={}&FORMAT=image/tiff",
+                self.url, self.coverage, self.epsg, x0, y0, x1, y1, self.px, self.px
+            )
+        };
+        let got = match net::get_with(&url, 90, 2) {
+            Ok(g) => {
+                self.fails.store(0, Ordering::Relaxed);
+                g
+            }
+            Err(e) => {
+                self.fails.fetch_add(1, Ordering::Relaxed);
+                return Err(e);
+            }
+        };
+        match got {
             net::Fetched::Ok(b) => {
                 if !(b.starts_with(b"II*\0") || b.starts_with(b"MM\0*")) {
                     // Odpowiedź XML (np. poza zasięgiem usługi) – zapamiętujemy brak danych.
@@ -889,6 +1173,9 @@ impl Source for Wcs {
                 }
                 let n = b.len() as u64;
                 let mut r = read_geotiff(&b, self.epsg, Some((x0, y1, self.res, self.res)))?;
+                if self.nodata.is_some() {
+                    r.nodata = self.nodata;
+                }
                 // Niektóre serwery zwracają georeferencję środków pikseli albo bez niej – ufamy zapytaniu.
                 if (r.x0 - x0).abs() > s * 0.01 || (r.y0 - y1).abs() > s * 0.01 || r.w != self.px {
                     r.x0 = x0;
@@ -1026,6 +1313,36 @@ mod tests {
         let v3 = c.sample(p).expect("Copernicus");
         assert!((200.0..290.0).contains(&v3), "Copernicus {v3}");
         println!("GUGiK {v} · Terrarium {v2} · Copernicus90 {v3}");
+    }
+
+    /// Nowe źródła na prawdziwych danych (`cargo test -- --ignored world_sources --nocapture`).
+    #[test]
+    #[ignore]
+    fn world_sources() {
+        let dir = std::env::temp_dir().join("fsos-net-test");
+        let near = |name: &str, v: Option<f32>, want: f32, tol: f32| {
+            let v = v.unwrap_or_else(|| panic!("{name}: brak danych"));
+            println!("{name}: {v:.2} m (oczekiwane ~{want})");
+            assert!((v - want).abs() < tol, "{name} {v}");
+        };
+        // Bern, Bundesplatz ~ 540 m; Kraków, Rynek ~ 210 m; Denver, Kapitol ~ 1609 m
+        for (name, lat, lon, want, tol) in [("Bern", 46.9467, 7.4442, 540.0, 15.0), ("Kraków", 50.0617, 19.9373, 210.0, 10.0), ("Denver", 39.7393, -104.9848, 1609.0, 15.0)] {
+            let p = LatLon::new(lat, lon);
+            let b = BBox { south: lat - 0.002, west: lon - 0.002, north: lat + 0.002, east: lon + 0.002 };
+            let m = Mapterhorn::new(&dir, 2.0, &b);
+            near(&format!("Mapterhorn z{} {name}", m.z), m.sample(p), want, tol);
+        }
+        // Praga, Rynek Staromiejski ~ 190 m
+        let p = LatLon::new(50.0875, 14.4213);
+        near("ČÚZK Praha", Wcs::cuzk(&dir, 2.0, p.lat).sample(p), 190.0, 10.0);
+        // Poza Czechami (Drezno) – brak danych zamiast zera.
+        let d = LatLon::new(51.0504, 13.7373);
+        assert_eq!(Wcs::cuzk(&dir, 2.0, d.lat).sample(d), None, "ČÚZK poza Czechami");
+        // Amsterdam, Vondelpark ~ -1…1 m NAP
+        let p = LatLon::new(52.3580, 4.8686);
+        near("AHN Amsterdam", Wcs::ahn(&dir, 1.0).sample(p), 0.0, 4.0);
+        let p = LatLon::new(39.7393, -104.9848);
+        near("USGS Denver", Wcs::usgs(&dir, 2.0, p.lat).sample(p), 1609.0, 15.0);
     }
 
     #[test]

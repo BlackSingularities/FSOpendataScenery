@@ -54,7 +54,7 @@ export async function renderDashboard(view) {
     <div><div class="section-title">${icon('info')}${esc(t('howItWorks'))}</div>
       <div class="how">${[1, 2, 3, 4, 5].map((i) => `<div class="st"><b>${i}</b><div class="t">${esc(t(`how${i}`))}</div><div class="d">${esc(t(`how${i}d`))}</div></div>`).join('')}</div></div>
     <div><div class="section-title">${icon('database')}${esc(t('dataCredits'))}</div>
-      <div class="sources-list">${['gugik', 'terrarium', 'copernicus', 'osm', 'ourairports', 'nominatim'].map((k) => `<div class="s"><b>${esc(t(`cr_${k}`))}</b>${esc(t(`cr_${k}d`))}</div>`).join('')}</div></div>
+      <div class="sources-list">${['gugik', 'mapterhorn', 'national', 'terrarium', 'copernicus', 'osm', 'ourairports', 'nominatim'].map((k) => `<div class="s"><b>${esc(t(`cr_${k}`))}</b>${esc(t(`cr_${k}d`))}</div>`).join('')}</div></div>
   </div>`;
   const newP = () => window.dispatchEvent(new CustomEvent('new-project'));
   $('#d-new').onclick = newP;
@@ -197,7 +197,7 @@ async function renderCache() {
   if (!el) return;
   const list = await invoke('cache_info').catch(() => []);
   const total = list.reduce((a, [, b]) => a + b, 0);
-  const label = (n) => (n.startsWith('wcs-gugik') ? t('srcname_gugik') : n.startsWith('wcs-') ? 'WCS' : n === 'terrarium' ? 'AWS Terrain Tiles' : n === 'copernicus30' ? 'Copernicus GLO-30' : n === 'copernicus90' ? 'Copernicus GLO-90' : n);
+  const label = (n) => (n.startsWith('wcs-gugik') ? t('srcname_gugik') : n.startsWith('wcs-ahn') ? 'AHN' : n.startsWith('wcs-cuzk') ? 'ČÚZK' : n.startsWith('wcs-usgs3dep') ? 'USGS 3DEP' : n === 'mapterhorn' ? 'Mapterhorn' : n.startsWith('wcs-') ? 'WCS' : n === 'terrarium' ? 'AWS Terrain Tiles' : n === 'copernicus30' ? 'Copernicus GLO-30' : n === 'copernicus90' ? 'Copernicus GLO-90' : n);
   el.innerHTML = `<div class="set-row"><div class="grow"><div class="t">${esc(t('demCache'))} · ${bytes(total)}</div><div class="d">${list.length ? list.map(([n, b]) => `${esc(label(n))}: ${bytes(b)}`).join(' · ') : esc(t('cacheEmpty'))}</div></div>
     <div class="btn-row">${list.map(([n]) => `<button class="btn sm ghost" data-clr="${esc(n)}" title="${esc(t('clear'))}">${icon('trash')}${esc(label(n))}</button>`).join('')}<button class="btn sm danger" id="st-clr" ${list.length ? '' : 'disabled'}>${icon('trash')}${esc(t('clearAll'))}</button></div></div>`;
   $$('[data-clr]', el).forEach((b) => (b.onclick = async () => { try { await invoke('clear_cache', { name: b.dataset.clr }); renderCache(); } catch (e) { fail(e); } }));

@@ -1,5 +1,14 @@
 # Zmiany
 
+## 1.1.0
+
+- **Mapterhorn** – nowe globalne źródło wysokości: otwarte kafle łączące krajowe modele LiDAR (0,25–5 m w Niemczech, Austrii, Szwajcarii, Francji, Hiszpanii, Włoszech, Skandynawii, Wielkiej Brytanii, krajach Beneluksu, Słowacji, Słowenii, w USA, Japonii, Nowej Zelandii i innych), a gdzie ich brak – Copernicus 30 m. Aplikacja sama sprawdza, jak szczegółowe dane są w okolicy obszaru, i pobiera odpowiedni poziom.
+- Nowe krajowe źródła LiDAR obok NMT GUGiK: **AHN** (Holandia, 0,5 m), **ČÚZK DMR 5G** (Czechy, 2 m) i **USGS 3DEP** (USA, 1 m tam, gdzie jest).
+- Domyślne źródła i krok siatki zależą od miejsca: w Polsce, Holandii, Czechach i USA krajowy LiDAR i 3 m, w Europie, Japonii i NZ Mapterhorn i 5 m, gdzie indziej 10 m. Na granicy krajów do kolejki trafiają oba źródła krajowe (kontury krajów zamiast prostokątów).
+- Uzupełnianie braków korzysta z Mapterhorn, a potem z AWS Terrain Tiles.
+- Odporność na zawieszone usługi: zapytanie do WCS/ImageServer ma limit 90 s, a po trzech kolejnych błędach źródło jest pomijane i teren liczy się z następnych (wcześniej niedziałający Geoportal potrafił zatrzymać liczenie na wiele minut). Pobieranie danych kończy się błędem tylko wtedy, gdy zawiodą wszystkie źródła.
+- ČÚZK poza Czechami zwraca zera – są traktowane jako brak danych, więc nie psują terenu przy granicy.
+
 ## 1.0.4
 
 - Definicja pakietu ma teraz `PackageOrderHint` (`CUSTOM_LOCAL_SCENERY`). Bez niego MSFS 2024 odrzucał pakiet przy walidacji („Empty string for 'package_order_hint' key”) i kompilacja kończyła się błędem, także w wersji Store po zamknięciu symulatora.

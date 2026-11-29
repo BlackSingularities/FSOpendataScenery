@@ -18,6 +18,7 @@ mod net;
 mod osm;
 mod package;
 mod proj;
+mod regions;
 mod sim;
 mod store;
 mod terrain;
@@ -188,14 +189,15 @@ fn create_project(state: St, name: String, area: Option<Area>) -> Result<Project
     Ok(p)
 }
 
-/// Domyślne źródła i rozdzielczość zależnie od położenia (w Polsce NMT GUGiK 1 m).
+/// Domyślne źródła i rozdzielczość zależnie od położenia: krajowy LiDAR (Polska, Holandia,
+/// Czechy, USA), potem Mapterhorn – LiDAR większości Europy, Japonii i NZ, baza 30 m na świecie.
 fn apply_regional_defaults(p: &mut Project) {
     if p.area.outer.is_empty() {
         return;
     }
-    let poland = dem::POLAND.contains(p.center());
-    p.terrain.sources = if poland { vec!["files".into(), "gugik".into(), "terrarium".into()] } else { vec!["files".into(), "terrarium".into()] };
-    p.terrain.resolution = if poland { 3.0 } else { 10.0 };
+    let c = p.center();
+    p.terrain.sources = regions::default_sources(&p.area.outer, c);
+    p.terrain.resolution = regions::default_resolution(&p.area.outer, c);
 }
 
 #[tauri::command]
@@ -583,49 +585,71 @@ fn stage_dem(ctx: &Ctx) -> Result<Value, String> {
     ctx.progress("dem", 0, 0, "Wczytywanie plików…");
     let mosaic = terrain::build_mosaic(&p.terrain, &st.cache.join("dem"), &b, &mut warnings)?;
     // Źródła sieciowe: pobieramy tylko to, czego wyższe w kolejności źródła nie pokrywają w całości.
-    let mut jobs: Vec<(usize, String)> = vec![];
+    let mut jobs: Vec<(usize, Vec<String>)> = vec![];
     for (i, s) in mosaic.sources.iter().enumerate() {
         let chunks = s.chunks(&b);
         if chunks.is_empty() {
             continue;
         }
-        jobs.extend(chunks.into_iter().map(|c| (i, c)));
-        // GUGiK pokrywa całą Polskę – gdy obszar leży w całości w kraju, niższe źródła są zbędne.
-        if s.id() == "gugik" && dem::POLAND.contains(LatLon::new(b.south, b.west)) && dem::POLAND.contains(LatLon::new(b.north, b.east)) {
-            break;
+        jobs.push((i, chunks));
+        // Krajowe źródło pokrywające cały obszar wystarcza – niższe pobierzemy tylko, gdy ono zawiedzie.
+        let whole = dem::NATIONAL.iter().any(|(id, bb)| s.id() == *id && bb.contains(LatLon::new(b.south, b.west)) && bb.contains(LatLon::new(b.north, b.east)));
+        // AHN ma dziury pod budynkami i wodą – tam zawsze potrzebne są też niższe źródła.
+        if whole && s.id() != "ahn" {
+            // Pusty klucz to znacznik „po tym źródle można skończyć”.
+            jobs.last_mut().expect("jobs").1.push(String::new());
         }
     }
-    let total = jobs.len();
+    // Kolejne źródła po kolei; po źródle krajowym, które pokryło cały obszar bez błędów, kończymy.
+    let total: usize = jobs.iter().map(|(_, c)| c.iter().filter(|k| !k.is_empty()).count()).sum();
     let done = AtomicUsize::new(0);
     let bytes = AtomicUsize::new(0);
-    let errors = Mutex::new(Vec::<String>::new());
+    let mut failed: Vec<String> = vec![];
+    let mut covered = false;
     let pool = rayon::ThreadPoolBuilder::new().num_threads(6).build().map_err(|e| e.to_string())?;
-    pool.install(|| {
-        jobs.par_iter().for_each(|(i, key)| {
-            if ctx.cancel.load(Ordering::Relaxed) {
-                return;
-            }
-            let s = &mosaic.sources[*i];
-            if !s.cached(key) {
-                match s.fetch(key) {
-                    Ok(n) => {
-                        bytes.fetch_add(n as usize, Ordering::Relaxed);
-                    }
-                    Err(e) => lock(&errors).push(format!("{}: {e}", s.label())),
+    for (i, chunks) in &jobs {
+        if covered {
+            break;
+        }
+        let s = &mosaic.sources[*i];
+        let stop_after = chunks.iter().any(|k| k.is_empty());
+        let errors = Mutex::new(Vec::<String>::new());
+        pool.install(|| {
+            chunks.par_iter().filter(|k| !k.is_empty()).for_each(|key| {
+                if ctx.cancel.load(Ordering::Relaxed) {
+                    return;
                 }
-            }
-            let d = done.fetch_add(1, Ordering::Relaxed) + 1;
-            if d % 2 == 0 || d == total {
-                ctx.progress("dem", d, total, &s.label());
-            }
+                if !s.cached(key) {
+                    match s.fetch(key) {
+                        Ok(n) => {
+                            bytes.fetch_add(n as usize, Ordering::Relaxed);
+                        }
+                        Err(e) => lock(&errors).push(format!("{}: {e}", s.label())),
+                    }
+                }
+                let d = done.fetch_add(1, Ordering::Relaxed) + 1;
+                if d % 2 == 0 || d == total {
+                    ctx.progress("dem", d, total, &s.label());
+                }
+            });
         });
-    });
-    ctx.check()?;
-    let errors = lock(&errors).clone();
-    if !errors.is_empty() && errors.len() * 2 > total.max(1) {
-        return Err(format!("Nie udało się pobrać danych: {}", errors[0]));
+        ctx.check()?;
+        let errors = lock(&errors).clone();
+        if errors.is_empty() {
+            covered = stop_after;
+        } else {
+            failed.push(s.label());
+            warnings.extend(errors.into_iter().take(2));
+        }
     }
-    warnings.extend(errors.into_iter().take(5));
+    // Błąd tylko wtedy, gdy zawiodły wszystkie źródła sieciowe – inaczej braki uzupełnią pozostałe.
+    let networked = jobs.iter().filter(|(_, c)| c.iter().any(|k| !k.is_empty())).count();
+    if networked > 0 && failed.len() == networked {
+        return Err(format!("Nie udało się pobrać danych: {}", warnings.last().cloned().unwrap_or_default()));
+    }
+    if !failed.is_empty() {
+        warnings.push(format!("Niedostępne źródła: {} – w ich miejscu użyto kolejnych", failed.join(", ")));
+    }
     let mb = bytes.load(Ordering::Relaxed) as f64 / 1e6;
     set_status(ctx, "dem", format!("{}|{}|{:.1}", store::now(), total, mb));
     Ok(json!({"chunks": total, "downloadedMb": mb, "warnings": warnings, "sources": mosaic.sources.iter().map(|s| json!({"label": s.label(), "resolution": s.resolution()})).collect::<Vec<_>>()}))

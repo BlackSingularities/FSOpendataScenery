@@ -105,16 +105,22 @@ export function renderArea(view) {
 // ═════════════ Teren ═════════════
 const SOURCES = {
   files: { icon: 'file', res: '' },
-  gugik: { icon: 'database', res: '1 m' },
+  gugik: { icon: 'database', res: '1 m', box: { south: 48.64, west: 13.7, north: 55.04, east: 24.87 } },
+  ahn: { icon: 'database', res: '0.5 m', box: { south: 50.7, west: 3.2, north: 53.7, east: 7.3 } },
+  cuzk: { icon: 'database', res: '2 m', box: { south: 48.5, west: 12.05, north: 51.1, east: 18.9 } },
+  usgs3dep: { icon: 'database', res: '1–10 m', box: { south: 24.3, west: -125, north: 49.5, east: -66.8 } },
+  mapterhorn: { icon: 'globe', res: '0.25–30 m' },
   wcs: { icon: 'link', res: '' },
   terrarium: { icon: 'globe', res: '3–30 m' },
   copernicus30: { icon: 'globe', res: '30 m' },
   copernicus90: { icon: 'globe', res: '90 m' },
 };
-const POLAND = { south: 48.64, west: 13.7, north: 55.04, east: 24.87 };
-function inPoland() {
+// Źródło krajowe, którego zasięg w ogóle nie dotyka obszaru – oznaczamy na liście.
+function outsideCoverage(s) {
+  const b = SOURCES[s].box;
   const r = areaRing();
-  return r.length && r.every(([la, lo]) => la >= POLAND.south && la <= POLAND.north && lo >= POLAND.west && lo <= POLAND.east);
+  if (!b || !r.length) return false;
+  return !r.some(([la, lo]) => la >= b.south && la <= b.north && lo >= b.west && lo <= b.east);
 }
 
 const fileInfo = new Map();
@@ -138,9 +144,9 @@ export function renderTerrain(view) {
         <p class="lead">${esc(t('sourcesLead'))}</p>
         <div class="src-list">${order.map((s, i) => {
           const on = tc.sources.includes(s);
-          const out = s === 'gugik' && hasArea() && !inPoland();
+          const out = hasArea() && outsideCoverage(s);
           return `<div class="src ${on ? '' : 'off'}" data-s="${s}"><span class="no">${on ? tc.sources.indexOf(s) + 1 : '–'}</span>
-            <div class="grow"><div class="t">${esc(t(`srcname_${s}`))} ${SOURCES[s].res ? `<span class="tag">${SOURCES[s].res}</span>` : ''}</div><div class="d">${esc(t(`srcdesc_${s}`))}${out ? ` · <span class="c-bad">${esc(t('outsidePoland'))}</span>` : ''}</div></div>
+            <div class="grow"><div class="t">${esc(t(`srcname_${s}`))} ${SOURCES[s].res ? `<span class="tag">${SOURCES[s].res}</span>` : ''}</div><div class="d">${esc(t(`srcdesc_${s}`))}${out ? ` · <span class="c-bad">${esc(t('outsideCoverage'))}</span>` : ''}</div></div>
             <div class="ord"><button data-up="${s}" ${i === 0 ? 'disabled' : ''}>▲</button><button data-down="${s}">▼</button></div>
             <button class="switch ${on ? 'on' : ''}" data-src="${s}"></button></div>`;
         }).join('')}</div>

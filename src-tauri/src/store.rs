@@ -88,7 +88,7 @@ pub struct DemFile {
 pub struct TerrainCfg {
     pub enabled: bool,
     /// Kolejność źródeł: pierwsze, które ma dane w danym punkcie, wygrywa.
-    /// "files", "gugik", "wcs", "terrarium", "copernicus30", "copernicus90".
+    /// "files", "gugik", "ahn", "cuzk", "usgs3dep", "wcs", "mapterhorn", "terrarium", "copernicus30", "copernicus90".
     pub sources: Vec<String>,
     pub files: Vec<DemFile>,
     /// Docelowy krok siatki w metrach.
@@ -120,7 +120,7 @@ impl Default for TerrainCfg {
     fn default() -> Self {
         Self {
             enabled: true,
-            sources: vec!["files".into(), "gugik".into(), "terrarium".into()],
+            sources: vec!["files".into(), "mapterhorn".into()],
             files: vec![],
             resolution: 5.0,
             tile: 128,

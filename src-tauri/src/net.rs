@@ -29,12 +29,18 @@ pub enum Fetched {
 
 /// GET z ponowieniem przy błędach sieci i odpowiedziach 429/5xx.
 pub fn get(url: &str) -> Result<Fetched, String> {
+    get_with(url, 300, 4)
+}
+
+/// GET z własnym limitem czasu na zapytanie i liczbą prób – dla usług, które potrafią
+/// zawisnąć bez odpowiedzi (wtedy szybciej przechodzimy na kolejne źródło).
+pub fn get_with(url: &str, timeout_s: u64, attempts: u32) -> Result<Fetched, String> {
     let mut last = String::new();
-    for attempt in 0..4u32 {
+    for attempt in 0..attempts.max(1) {
         if attempt > 0 {
             std::thread::sleep(Duration::from_millis(800 * 2u64.pow(attempt)));
         }
-        match client().get(url).send() {
+        match client().get(url).timeout(Duration::from_secs(timeout_s)).send() {
             Ok(r) => {
                 let status = r.status();
                 // S3 odpowiada 403 zamiast 404 dla nieistniejących obiektów.
