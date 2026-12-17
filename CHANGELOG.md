@@ -1,5 +1,14 @@
 # Zmiany
 
+## 1.2.0
+
+- **Przejście na brzegu** – nowe ustawienie terenu (domyślnie 150 m): w pasie wewnątrz obszaru dane płynnie przechodzą w globalny model terenu (AWS Terrain Tiles ~30 m, bliski terenowi MSFS). Na granicy obszaru nie ma już uskoków ani „ścian” o kilka metrów, także wokół lotnisk z dodatków. Działa razem z dotychczasowym łagodnym przejściem (falloff) na zewnątrz.
+- Po policzeniu terenu aplikacja podaje, o ile średnio dane różnią się na brzegu od globalnego modelu (zwykle inny układ wysokości), i podpowiada przesunięcie pionowe.
+- **Kafle i części na mapie**: w widokach Obszar i Teren widać siatkę prostokątów, które powstaną przy obecnych ustawieniach, oraz proponowany podział.
+- **Podział na części**: duży obszar można jednym kliknięciem podzielić na kilka projektów o zadanej wielkości (100–800 MB XML). Części stykają się dokładnie na krawędziach prostokątów, bez nakładania i szwów, a przejście w teren MSFS liczone jest tylko na brzegu całości.
+- Siatka prostokątów zaczepiona jest w wielokrotnościach rozmiaru prostokąta, więc sąsiednie projekty z tymi samymi ustawieniami mają wspólne kafle.
+- Poradnik tworzenia terenu z LiDAR: `docs/PORADNIK-LIDAR.md` (po angielsku `docs/LIDAR-GUIDE.md`).
+
 ## 1.1.0
 
 - **Mapterhorn** – nowe globalne źródło wysokości: otwarte kafle łączące krajowe modele LiDAR (0,25–5 m w Niemczech, Austrii, Szwajcarii, Francji, Hiszpanii, Włoszech, Skandynawii, Wielkiej Brytanii, krajach Beneluksu, Słowacji, Słowenii, w USA, Japonii, Nowej Zelandii i innych), a gdzie ich brak – Copernicus 30 m. Aplikacja sama sprawdza, jak szczegółowe dane są w okolicy obszaru, i pobiera odpowiedni poziom.

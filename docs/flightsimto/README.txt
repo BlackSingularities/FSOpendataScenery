@@ -1,4 +1,4 @@
-FS Opendata Scenery 1.1.0
+FS Opendata Scenery 1.2.0
 Terrain, street lights and obstacles from open data for MSFS 2024
 Design and development: redzikowski.com
 
@@ -6,7 +6,7 @@ Design and development: redzikowski.com
  WHAT'S INSIDE
 ==============================================================================
 
-  FSOpendataScenery_1.1.0_x64-setup.exe   Windows program (installer)
+  FSOpendataScenery_1.2.0_x64-setup.exe   Windows program (installer)
   README.txt                              this file
 
 FS Opendata Scenery is a standalone Windows program that MAKES scenery
@@ -17,7 +17,7 @@ in your Community folder.
  1. INSTALL
 ==============================================================================
 
-1. Run FSOpendataScenery_1.1.0_x64-setup.exe and follow the installer.
+1. Run FSOpendataScenery_1.2.0_x64-setup.exe and follow the installer.
    If Windows SmartScreen warns about the file: More info -> Run anyway.
 2. Start FS Opendata Scenery. Your MSFS 2024 installation, the Community
    folder and the MSFS 2024 SDK are detected automatically. You can change

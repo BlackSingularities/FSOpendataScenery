@@ -5,7 +5,7 @@ Everything below is in English, ready to paste into the flightsim.to form
 
 - Screenshots: `docs/flightsimto/screenshots/` (1920×1080, captions at the bottom)
 - Poster / cover image: `docs/flightsimto/poster/FSOpendataScenery-poster-1920x1080.png` (4K version next to it)
-- Download ZIP: `FSOpendataScenery-1.1.0.zip` = installer from the GitHub release + `README.txt` from this folder
+- Download ZIP: `FSOpendataScenery-1.2.0.zip` = installer from the GitHub release + `README.txt` from this folder
 - Regenerating the images: `docs/flightsimto/generator/` (see the comment at the top of each script)
 
 ---
@@ -57,6 +57,9 @@ FS Opendata Scenery is a free, open-source Windows app that **creates scenery ad
 - **Robust downloads.** If a service is down or does not respond, it is skipped after a few attempts and the terrain is computed from the next sources, so a slow server never blocks your build.
 - **More than 20 coordinate systems built in**, no GDAL required: WGS 84, Web Mercator, UTM / ETRS89-UTM, Polish PL-1992 and PL-2000, Swiss LV95/LV03, Dutch RD, British National Grid, SWEREF99, ETRS-TM35FIN, D96/TM, NZTM and more. The system is read from GeoTIFF and `.prj` files.
 - MSFS height-map rectangles with no seams: grid step from 1 to 30 m, a smooth transition (falloff) to the default terrain, and priority.
+- **No walls at the border.** Near the edge of your area the data gradually turns into a global terrain model close to the MSFS terrain, so LiDAR meets the surrounding terrain without a step. If the data uses a different height datum, the app tells you by how much and suggests a vertical offset.
+- **Tiles and parts on the map, one-click split.** See the rectangles your settings will make, and split a large high-resolution area into several packages of the size you choose. The parts meet on tile edges with no overlap and no seams.
+- A step-by-step **LiDAR guide**: https://github.com/BlackSingularities/FSOpendataScenery/blob/main/docs/LIDAR-GUIDE.md
 - **Runways from OSM are flattened**: the length profile follows the real runway, the cross-section is level, and the edges and thresholds blend in smoothly. No more LiDAR bumps under your wheels.
 - Lakes and ponds from OSM are levelled to the water surface, flat tiles and sea are skipped automatically, and you can smooth the result without seams or shift it vertically.
 - Shaded preview on the map, an elevation profile tool, statistics and the share of each source.
@@ -104,7 +107,7 @@ FS Opendata Scenery is a free, open-source Windows app that **creates scenery ad
 
 ### Installation
 
-1. Download the ZIP and run `FSOpendataScenery_1.1.0_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
+1. Download the ZIP and run `FSOpendataScenery_1.2.0_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
 2. Start **FS Opendata Scenery**. Your MSFS 2024 installation, Community folder and SDK are detected automatically. You can change them in **Settings**.
 3. Create a project, choose an area, compute terrain and place lights, then press **Build and install**.
 4. Start the simulator and fly to your area.
@@ -173,7 +176,7 @@ A: No. The app checks for new versions itself and updates in place.
 
 ---
 
-## Version notes – 1.1.0
+## Version notes – 1.2.0
 
 - **Mapterhorn**, a new worldwide elevation source: open terrain tiles combining national LiDAR models (0.25–5 m in most of Europe, the USA, Japan, New Zealand and more) with a 30 m base everywhere else.
 - New national LiDAR sources next to GUGiK (Poland): **AHN** (Netherlands, 0.5 m), **ČÚZK DMR 5G** (Czechia, 2 m) and **USGS 3DEP** (USA, 1 m where available).

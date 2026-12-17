@@ -43,6 +43,8 @@ Generator scenerii z otwartych danych dla **Microsoft Flight Simulator 2024**. W
   - **własna usługa WCS 1.0**,
 - układy współrzędnych bez GDAL: WGS 84, Web Mercator, PL-1992, PL-2000 (strefy 5–8), UTM / ETRS89-UTM, SWEREF99, ETRS-TM35FIN, D96/TM, NZTM, szwajcarskie LV95/LV03, holenderskie RD, British National Grid; rozpoznawanie z GeoTIFF i plików `.prj`,
 - siatka prostokątów z heightmapą (`<Rectangle><Heightmap/>`) bez szwów, krok 1–30 m, łagodne przejście (falloff), priorytet,
+- **przejście na brzegu**: dane płynnie przechodzą w globalny model terenu, więc na granicy obszaru nie ma uskoków; podpowiedź przesunięcia pionowego przy innym układzie wysokości,
+- **kafle i części na mapie** oraz **podział dużego obszaru na części** (osobne pakiety, które stykają się bez szwów) – [poradnik LiDAR](docs/PORADNIK-LIDAR.md) ([English](docs/LIDAR-GUIDE.md)),
 - wygładzanie bez szwów, przesunięcie pionowe, spłaszczanie jezior i stawów z OSM, pomijanie płaskich kafli i morza,
 - **wyrównywanie pasów startowych** z OSM: profil podłużny dopasowany do osi pasa, poprzecznie płasko, łagodne przejście na pobocza i za progi – LiDAR bez garbów pod kołami,
 - podgląd z cieniowaniem na mapie, profil wysokości, statystyki i udział źródeł,

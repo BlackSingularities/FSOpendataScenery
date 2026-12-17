@@ -9,6 +9,7 @@ let vertexLayer = null;
 let drawLayer = null;
 let terrainLayer = null;
 let footLayer = null;
+let gridLayer = null;
 let lightLayer = null;
 let manualLayer = null;
 let profileLayer = null;
@@ -52,6 +53,7 @@ function ensure() {
   setStyle(S.settings?.mapStyle || 'dark');
   terrainLayer = L.layerGroup().addTo(map);
   footLayer = L.layerGroup().addTo(map);
+  gridLayer = L.layerGroup().addTo(map);
   areaLayer = L.layerGroup().addTo(map);
   lightLayer = L.layerGroup().addTo(map);
   manualLayer = L.layerGroup().addTo(map);
@@ -100,6 +102,7 @@ export function mountMap(slot, opts = {}) {
   if (!opts.keepLights) lightLayer.clearLayers();
   if (!opts.keepTerrain) terrainLayer.clearLayers();
   if (!opts.keepFoot) footLayer.clearLayers();
+  gridLayer.clearLayers();
   profileLayer.clearLayers();
   setLegend(null);
   if (opts.fit !== false) fitArea(true);
@@ -399,6 +402,23 @@ export function setTerrainOverlay(url, bbox, opacity = 0.85) {
 }
 export function setTerrainOpacity(o) {
   terrainLayer.eachLayer((l) => l.setOpacity?.(o));
+}
+
+/** Kafle terenu (cienkie linie) i części obszaru (grube ramki z numerami). */
+export function setGrid(tiles, parts) {
+  if (!gridLayer) return;
+  gridLayer.clearLayers();
+  const r = canvas();
+  for (const [s, w, n, e] of tiles || []) {
+    L.rectangle([[s, w], [n, e]], { renderer: r, color: '#dfe7ef', weight: 0.6, opacity: 0.4, fill: false, interactive: false }).addTo(gridLayer);
+  }
+  if ((parts || []).length > 1) {
+    parts.forEach((p, i) => {
+      const b = p.bbox;
+      L.polygon(p.area.outer.map((q) => [q.lat, q.lon]), { renderer: r, color: '#ff7b54', weight: 2.2, fillColor: '#ff7b54', fillOpacity: 0.06, interactive: false }).addTo(gridLayer);
+      L.tooltip({ permanent: true, direction: 'center', className: 'foot-tip' }).setLatLng([(b.south + b.north) / 2, (b.west + b.east) / 2]).setContent(`${i + 1}/${parts.length} · ${num(p.xmlMb, 0)} MB`).addTo(gridLayer);
+    });
+  }
 }
 
 export function setFootprints(list) {

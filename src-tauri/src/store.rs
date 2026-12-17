@@ -114,6 +114,16 @@ pub struct TerrainCfg {
     pub wcs_url: String,
     pub wcs_coverage: String,
     pub wcs_epsg: u32,
+    /// Pas wewnątrz obszaru (m), w którym dane płynnie przechodzą w globalny model terenu
+    /// (podobny do terenu MSFS) – bez „ścian” na brzegu. 0 = wyłączone.
+    pub edge_blend: f64,
+    /// Szerokość geograficzna, od której liczymy krok siatki w długości (0 = środek obszaru).
+    /// Części jednego obszaru mają wspólną, żeby ich kafle do siebie pasowały.
+    pub grid_lat: f64,
+    /// Obrys całego obszaru, gdy projekt jest jego częścią – pas przejścia tylko na jego brzegu.
+    pub edge_area: Option<Area>,
+    /// Docelowa wielkość jednej części przy podziale obszaru (MB XML).
+    pub part_mb: f64,
 }
 
 impl Default for TerrainCfg {
@@ -136,6 +146,10 @@ impl Default for TerrainCfg {
             wcs_url: String::new(),
             wcs_coverage: String::new(),
             wcs_epsg: 0,
+            edge_blend: 150.0,
+            grid_lat: 0.0,
+            edge_area: None,
+            part_mb: 300.0,
         }
     }
 }

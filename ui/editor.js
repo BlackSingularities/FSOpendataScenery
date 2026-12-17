@@ -3,7 +3,7 @@ import {
   S, $, $$, esc, t, icon, invoke, num, bytes, debounce, toast, fail, dialog, confirmBox, saveProjectSoon, saveProjectNow,
   bindInputs, startJob, projectJob, stageInfo, opener, dialogApi, renderView, flushSave,
 } from './core.js';
-import { mountMap, setTerrainOverlay, setTerrainOpacity, setFootprints, setLights, setLegend, useTool, drawManual, getMap, clearProfile, setHint, areaRing } from './map.js';
+import { mountMap, setTerrainOverlay, setTerrainOpacity, setFootprints, setGrid, setLights, setLegend, useTool, drawManual, getMap, clearProfile, setHint, areaRing } from './map.js';
 import { lang } from './i18n.js';
 
 const shell = (panel, tools = 'workspace') => `<div class="${tools}"><div class="mapslot"></div><aside class="panel">${panel}</aside></div>`;
@@ -96,6 +96,7 @@ export function renderArea(view) {
     renderView();
   };
   $('#ar-next').onclick = () => window.dispatchEvent(new CustomEvent('go', { detail: 'terrain' }));
+  refreshLayout();
   if (hasArea()) invoke('terrain_plan', { project: S.project }).then((pl) => {
     const el = $('#ar-plan');
     if (el) el.innerHTML = kpi(t('tiles'), num(pl.tiles)) + kpi(t('xmlSize'), num(pl.xmlMb, 1), 'MB');
@@ -158,9 +159,16 @@ export function renderTerrain(view) {
       ${sec('grid', t('gridSettings'), `
         ${frow(t('resolution'), `<select class="inp" data-bind="terrain.resolution" data-num>${[1, 2, 3, 5, 7.5, 10, 15, 20, 30].map((r) => `<option value="${r}">${num(r, r % 1 ? 1 : 0)} m</option>`).join('')}</select>`, t('resolutionD'))}
         ${frow(t('tileSize'), `<select class="inp" data-bind="terrain.tile" data-num>${[32, 64, 128, 192, 256].map((n) => `<option value="${n}">${n} × ${n}</option>`).join('')}</select>`, t('tileSizeD'))}
+        ${frow(t('edgeBlend'), unit('terrain.edgeBlend', 'm', 'min="0" max="2000"'), t('edgeBlendD'))}
+        ${tc.edgeArea ? note('info', esc(t('partOf'))) : ''}
         ${frow(t('falloff'), unit('terrain.falloff', 'm', 'min="0" max="2000"'), t('falloffD'))}
         ${frow(t('priority'), unit('terrain.priority', '', 'min="0" max="50"'), t('priorityD'))}
         <div id="tf-plan" class="kpis"></div><div id="tf-planw"></div>`)}
+      ${sec('grid', t('splitTitle'), `
+        <p class="lead">${esc(t('splitD'))}</p>
+        ${frow(t('partSize'), `<select class="inp" data-bind="terrain.partMb" data-num>${[100, 200, 300, 500, 800].map((m) => `<option value="${m}">${m} MB</option>`).join('')}</select>`, t('partSizeD'))}
+        <label class="toggle-row"><div class="grow"><div class="t">${esc(t('showGrid'))}</div></div><button class="switch ${S.showGrid !== false ? 'on' : ''}" id="tf-grid"></button></label>
+        <div id="tf-split"></div>`)}
       ${sec('sliders', t('processing'), `
         ${frow(t('smooth'), unit('terrain.smooth', 'm', 'min="0" max="60"'), t('smoothD'))}
         ${frow(t('vOffset'), unit('terrain.offset', 'm', 'min="-200" max="200"'), t('vOffsetD'))}
@@ -180,7 +188,8 @@ export function renderTerrain(view) {
       <button class="btn primary" id="tf-run" ${busy() || !hasArea() ? 'disabled' : ''}>${icon('cpu')}${esc(t('computeTerrain'))}</button>
     </div>`);
   mountMap($('.mapslot', view), { tools: ['pan', '|', 'profile', 'fit'], keepTerrain: false });
-  bindInputs(view, (path) => { if (path.startsWith('terrain.')) refreshPlan(); });
+  bindInputs(view, (path) => { if (path.startsWith('terrain.')) { refreshPlan(); refreshLayout(); } });
+  $('#tf-grid').onclick = (e) => { S.showGrid = S.showGrid === false; e.currentTarget.classList.toggle('on', S.showGrid); refreshLayout(); };
   $$('[data-src]', view).forEach((b) => (b.onclick = () => {
     const s = b.dataset.src;
     const on = !tc.sources.includes(s);
@@ -209,6 +218,7 @@ export function renderTerrain(view) {
   $('#tf-run').onclick = () => startJob('terrain');
   renderFiles(crsOpts);
   refreshPlan();
+  refreshLayout();
   loadTerrainResult();
   // Profil wysokości – narzędzie mapy.
   const toolBtn = $('.map-tools [data-t="profile"]');
@@ -284,6 +294,32 @@ const refreshPlan = debounce(async () => {
   } catch { /* plan to tylko podpowiedź */ }
 }, 250);
 
+// Kafle i części na mapie oraz podział projektu na części.
+const refreshLayout = debounce(async () => {
+  if (!hasArea()) { setGrid([], []); return; }
+  const tc = S.project.terrain;
+  let lay;
+  try { lay = await invoke('terrain_layout', { project: S.project, maxMb: tc.partMb || 300 }); } catch { return; }
+  setGrid(S.showGrid === false ? [] : lay.tiles, S.showGrid === false ? [] : lay.parts);
+  const el = $('#tf-split');
+  if (!el) return;
+  const n = lay.parts.length;
+  el.innerHTML = `<div class="kpis">${kpi(t('tiles'), num(lay.tileCount))}${kpi(t('partsCount'), num(n))}</div>
+    ${!lay.tiles.length && lay.tileCount ? note('info', esc(t('gridTooDense', num(lay.tileCount)))) : ''}
+    ${n > 1 ? `<div class="btn-row"><button class="btn sm" id="tf-dosplit" ${busy() ? 'disabled' : ''}>${icon('grid')}${esc(t('splitBtn', n))}</button></div>` : note('info', esc(t('splitNone')))}`;
+  const b = $('#tf-dosplit');
+  if (b) b.onclick = async () => {
+    if (!(await confirmBox(t('splitQ', n), `<div>${esc(t('splitQD', n))}</div>`, t('apply')))) return;
+    try {
+      await saveProjectNow();
+      const ids = await invoke('split_project', { id: S.project.id, maxMb: tc.partMb || 300 });
+      toast(t('splitDone', ids.length));
+      window.dispatchEvent(new CustomEvent('projects-changed'));
+      window.dispatchEvent(new CustomEvent('go', { detail: 'dashboard' }));
+    } catch (e) { fail(e); }
+  };
+}, 300);
+
 // Nazwy źródeł przychodzą z backendu – znane tłumaczymy, pliki użytkownika zostają bez zmian.
 const srcLabel = (n) => (n === 'Wody OSM (spłaszczone)' || n === 'osm-water' ? t('srcLakesFlat') : n === 'NMT GUGiK' ? t('srcname_gugik') : n);
 
@@ -305,6 +341,7 @@ async function loadTerrainResult() {
     <div class="sublabel">${esc(t('sourceShare'))}</div>
     <div class="share">${sum.sources.map(([n, pct]) => `<div class="sr"><span>${esc(srcLabel(n))}</span><span class="pct">${num(pct, 1)}%</span><div class="bar"><span style="width:${pct}%"></span></div></div>`).join('')}</div>
     ${(sum.warnings || []).map((w) => note('warn', esc(w))).join('')}
+    ${sum.edgeDiff != null && Math.abs(sum.edgeDiff) >= 1.5 ? note('warn', esc(t('edgeDiff', num(Math.abs(sum.edgeDiff), 1), t(sum.edgeDiff > 0 ? 'higher' : 'lower'), num(-sum.edgeDiff, 1)))) : ''}
     <div class="sublabel">${esc(t('preview'))}</div>
     <div class="range-row"><input type="range" min="0" max="100" value="85" id="tf-op"><output id="tf-opv">85%</output></div>
     <div class="btn-row"><button class="btn sm" id="tf-prof">${icon('chart')}${esc(t('tool_profile'))}</button><button class="btn sm" id="tf-3d">${icon('cube')}${esc(t('nav_view3d'))}</button><button class="btn sm" id="tf-tif">${icon('download')}GeoTIFF</button></div>

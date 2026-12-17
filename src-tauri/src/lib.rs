@@ -314,6 +314,63 @@ fn terrain_plan(project: Project) -> terrain::Plan {
     terrain::plan(&project.terrain, &project.area)
 }
 
+/// Kafle (gdy nie ma ich za dużo do narysowania) i podział na części – do pokazania na mapie.
+#[tauri::command]
+fn terrain_layout(project: Project, max_mb: f64) -> Value {
+    let p = &project;
+    if p.area.outer.len() < 3 {
+        return json!({"tiles": [], "tileCount": 0, "parts": []});
+    }
+    let g = terrain::GridSpec::for_cfg(&p.terrain, &p.area.bbox());
+    let list = g.tiles_for(&p.area);
+    let tiles: Vec<[f64; 4]> = if list.len() <= 5000 {
+        list.iter().map(|&(i, j)| {
+            let b = g.tile_bbox(i, j);
+            [b.south, b.west, b.north, b.east]
+        }).collect()
+    } else {
+        vec![]
+    };
+    let parts = terrain::split(&p.terrain, &p.area, max_mb);
+    json!({"tiles": tiles, "tileCount": list.len(), "parts": parts})
+}
+
+/// Podział projektu na osobne projekty (części) z tymi samymi ustawieniami. Pierwotny zostaje.
+#[tauri::command]
+fn split_project(state: St, id: String, max_mb: f64) -> Result<Vec<String>, String> {
+    let src = state.store.project(&id)?;
+    if src.area.outer.len() < 3 {
+        return Err("Projekt nie ma obszaru".into());
+    }
+    let parts = terrain::split(&src.terrain, &src.area, max_mb);
+    if parts.len() < 2 {
+        return Err("Obszar mieści się w jednej części – nie trzeba go dzielić".into());
+    }
+    let grid_lat = if src.terrain.grid_lat != 0.0 { src.terrain.grid_lat } else { src.area.bbox().center().lat };
+    let outline = src.terrain.edge_area.clone().unwrap_or_else(|| src.area.clone());
+    let total = parts.len();
+    let width = total.to_string().len().max(2);
+    let base_pkg = package::package_name(&src);
+    let mut ids = vec![];
+    for (k, part) in parts.into_iter().enumerate() {
+        let mut p = src.clone();
+        p.id = store::new_id();
+        p.name = format!("{} – {}/{}", src.name, k + 1, total);
+        p.package.name = format!("{}-{:0w$}", base_pkg, k + 1, w = width);
+        p.package.title = format!("{} ({}/{})", if src.package.title.trim().is_empty() { &src.name } else { &src.package.title }, k + 1, total);
+        p.manual.retain(|m| part.area.contains(LatLon::new(m.lat, m.lon)));
+        p.area = part.area;
+        p.terrain.grid_lat = grid_lat;
+        p.terrain.edge_area = Some(outline.clone());
+        p.created = store::now();
+        p.updated = store::now();
+        p.status.clear();
+        state.store.save_project(&normalize(p.clone()))?;
+        ids.push(p.id);
+    }
+    Ok(ids)
+}
+
 // ───────────────────────────── Zadania w tle ─────────────────────────────
 
 #[derive(Serialize, Clone)]
@@ -650,6 +707,22 @@ fn stage_dem(ctx: &Ctx) -> Result<Value, String> {
     if !failed.is_empty() {
         warnings.push(format!("Niedostępne źródła: {} – w ich miejscu użyto kolejnych", failed.join(", ")));
     }
+    // Globalny model do pasa przejścia na brzegu obszaru.
+    if p.terrain.edge_blend > 0.0 {
+        let base = terrain::edge_reference(&st.cache.join("dem"), &b);
+        let keys: Vec<String> = base.chunks(&b).into_iter().filter(|k| !base.cached(k)).collect();
+        pool.install(|| {
+            keys.par_iter().for_each(|k| {
+                if ctx.cancel.load(Ordering::Relaxed) {
+                    return;
+                }
+                if let Ok(n) = base.fetch(k) {
+                    bytes.fetch_add(n as usize, Ordering::Relaxed);
+                }
+            });
+        });
+        ctx.check()?;
+    }
     let mb = bytes.load(Ordering::Relaxed) as f64 / 1e6;
     set_status(ctx, "dem", format!("{}|{}|{:.1}", store::now(), total, mb));
     Ok(json!({"chunks": total, "downloadedMb": mb, "warnings": warnings, "sources": mosaic.sources.iter().map(|s| json!({"label": s.label(), "resolution": s.resolution()})).collect::<Vec<_>>()}))
@@ -701,6 +774,7 @@ fn stage_terrain(ctx: &Ctx) -> Result<Value, String> {
     } else {
         vec![]
     };
+    let base = (p.terrain.edge_blend > 0.0).then(|| terrain::edge_reference(&st.cache.join("dem"), &b));
     let done = AtomicUsize::new(0);
     let finished = AtomicBool::new(false);
     let result = std::thread::scope(|scope| {
@@ -710,7 +784,7 @@ fn stage_terrain(ctx: &Ctx) -> Result<Value, String> {
                 ctx.progress("terrain", done.load(Ordering::Relaxed), plan.tiles, "");
             }
         });
-        let r = terrain::compute(&p.terrain, &p.area, &mosaic, &lakes, &runways, terrain::Progress { done: &done, cancel: &ctx.cancel }, warnings);
+        let r = terrain::compute(&p.terrain, &p.area, &mosaic, base.as_deref(), &lakes, &runways, terrain::Progress { done: &done, cancel: &ctx.cancel }, warnings);
         finished.store(true, Ordering::Relaxed);
         r
     })?;
@@ -1557,6 +1631,8 @@ pub fn run() {
             area_circle,
             dem_file_info,
             terrain_plan,
+            terrain_layout,
+            split_project,
             start_job,
             cancel_job,
             osm_summary,
@@ -1627,7 +1703,7 @@ mod e2e {
         let done = AtomicUsize::new(0);
         let cancel = AtomicBool::new(false);
         let t0 = std::time::Instant::now();
-        let ter = terrain::compute(&p.terrain, &p.area, &mosaic, &lakes, &rwys, terrain::Progress { done: &done, cancel: &cancel }, warnings).expect("teren");
+        let ter = terrain::compute(&p.terrain, &p.area, &mosaic, None, &lakes, &rwys, terrain::Progress { done: &done, cancel: &cancel }, warnings).expect("teren");
         let s = &ter.summary;
         println!("Teren: {} kafli, {:.1}–{:.1} m, {:?}, {:.1}s", s.tiles, s.min, s.max, s.sources, t0.elapsed().as_secs_f64());
         assert!(s.tiles > 0 && s.min > 180.0 && s.max < 280.0);

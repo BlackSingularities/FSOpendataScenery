@@ -6,6 +6,11 @@
 //! Obliczenia: próbkowanie mozaiki źródeł, uzupełnianie dziur, wygładzanie (z zapasem
 //! wokół kafla – wynik identyczny po obu stronach krawędzi), spłaszczanie jezior z OSM,
 //! pomijanie kafli płaskich i morskich, statystyki i podgląd z cieniowaniem.
+//!
+//! Siatka kafli jest zaczepiona w wielokrotnościach rozmiaru kafla, więc części jednego
+//! obszaru (osobne projekty ze wspólnym `grid_lat`) mają te same kafle i nie zachodzą na siebie.
+//! Na brzegu obszaru dane przechodzą w globalny model terenu (pas `edge_blend`), żeby
+//! nie było uskoku względem terenu MSFS wokół.
 
 use crate::dem::{self, Mosaic, Source};
 use crate::geo::{self, Area, BBox, LatLon};
@@ -32,14 +37,27 @@ pub struct GridSpec {
 }
 
 impl GridSpec {
+    #[cfg(test)]
     pub fn new(area: &BBox, resolution: f64, n: usize) -> Self {
+        Self::with_ref(area, resolution, n, None)
+    }
+
+    /// Siatka z ustawień projektu (z jego szerokością odniesienia, jeśli to część obszaru).
+    pub fn for_cfg(cfg: &TerrainCfg, area: &BBox) -> Self {
+        Self::with_ref(area, cfg.resolution, cfg.tile as usize, (cfg.grid_lat != 0.0).then_some(cfg.grid_lat))
+    }
+
+    pub fn with_ref(area: &BBox, resolution: f64, n: usize, ref_lat: Option<f64>) -> Self {
         let res = resolution.clamp(0.5, 200.0);
+        let n = n.clamp(9, 256);
         let dlat = res / M_PER_DEG;
-        let dlon = res / (M_PER_DEG * area.center().lat.to_radians().cos());
-        // Wyrównanie do wielokrotności kroku – te same ustawienia dają tę samą siatkę.
-        let lat0 = (area.south / dlat).floor() * dlat;
-        let lon0 = (area.west / dlon).floor() * dlon;
-        Self { lat0, lon0, dlat, dlon, n: n.clamp(9, 256), resolution: res }
+        let dlon = res / (M_PER_DEG * ref_lat.unwrap_or(area.center().lat).to_radians().cos());
+        // Wyrównanie do wielokrotności rozmiaru kafla – te same ustawienia dają tę samą siatkę,
+        // także w sąsiednich projektach (częściach jednego obszaru).
+        let span = (n - 1) as f64;
+        let lat0 = (area.south / (dlat * span)).floor() * dlat * span;
+        let lon0 = (area.west / (dlon * span)).floor() * dlon * span;
+        Self { lat0, lon0, dlat, dlon, n, resolution: res }
     }
 
     pub fn tile_bbox(&self, i: i32, j: i32) -> BBox {
@@ -107,6 +125,10 @@ pub struct Summary {
     /// Udział źródeł w próbkach (nazwa, procent).
     pub sources: Vec<(String, f64)>,
     pub warnings: Vec<String>,
+    /// Średnia różnica (dane − globalny model) w pasie przejścia, m. Duża wartość zwykle
+    /// oznacza inny poziom odniesienia wysokości niż w MSFS.
+    #[serde(default)]
+    pub edge_diff: Option<f32>,
 }
 
 pub struct Terrain {
@@ -128,7 +150,7 @@ pub struct Plan {
 }
 
 pub fn plan(cfg: &TerrainCfg, area: &Area) -> Plan {
-    let g = GridSpec::new(&area.bbox(), cfg.resolution, cfg.tile as usize);
+    let g = GridSpec::for_cfg(cfg, &area.bbox());
     let tiles = g.tiles_for(area).len();
     let samples = tiles * g.n * g.n;
     Plan {
@@ -463,8 +485,9 @@ pub struct Progress<'a> {
     pub cancel: &'a AtomicBool,
 }
 
-pub fn compute(cfg: &TerrainCfg, area: &Area, mosaic: &Mosaic, lakes: &[Lake], runways: &[Runway], prog: Progress, mut warnings: Vec<String>) -> Result<Terrain, String> {
-    let grid = GridSpec::new(&area.bbox(), cfg.resolution, cfg.tile as usize);
+#[allow(clippy::too_many_arguments)]
+pub fn compute(cfg: &TerrainCfg, area: &Area, mosaic: &Mosaic, base: Option<&dyn Source>, lakes: &[Lake], runways: &[Runway], prog: Progress, mut warnings: Vec<String>) -> Result<Terrain, String> {
+    let grid = GridSpec::for_cfg(cfg, &area.bbox());
     let list = grid.tiles_for(area);
     if list.is_empty() {
         return Err("Obszar projektu jest pusty".into());
@@ -474,6 +497,11 @@ pub fn compute(cfg: &TerrainCfg, area: &Area, mosaic: &Mosaic, lakes: &[Lake], r
     let pad = if sigma_px >= 0.3 { (sigma_px * 2.5).ceil() as usize } else { 0 };
     let src_count: Vec<AtomicUsize> = (0..mosaic.sources.len()).map(|_| AtomicUsize::new(0)).collect();
     let lake_hits = AtomicUsize::new(0);
+    let edge = match base {
+        Some(b) if cfg.edge_blend > 0.0 => Some(EdgeBlend::new(cfg.edge_area.as_ref().unwrap_or(area), cfg.edge_blend, b)),
+        _ => None,
+    };
+    let edge_sum = std::sync::Mutex::new((0.0f64, 0usize));
 
     let results: Vec<Result<Option<(Tile, &'static str)>, String>> = list
         .par_iter()
@@ -519,6 +547,15 @@ pub fn compute(cfg: &TerrainCfg, area: &Area, mosaic: &Mosaic, lakes: &[Lake], r
             let mut h = Vec::with_capacity(n * n);
             for y in 0..n {
                 h.extend_from_slice(&buf[(y + pad) * w + pad..(y + pad) * w + pad + n]);
+            }
+            // Brzeg obszaru: płynne przejście w globalny model terenu.
+            if let Some(e) = &edge {
+                let (s, c) = e.apply(&grid, ti, tj, &mut h);
+                if c > 0 {
+                    let mut g = edge_sum.lock().unwrap_or_else(|e| e.into_inner());
+                    g.0 += s;
+                    g.1 += c;
+                }
             }
             // Wody z OSM po wygładzeniu muszą zostać płaskie.
             if !near_lakes.is_empty() && pad > 0 {
@@ -611,9 +648,175 @@ pub fn compute(cfg: &TerrainCfg, area: &Area, mosaic: &Mosaic, lakes: &[Lake], r
             summary.sources.push(("Wody OSM (spłaszczone)".into(), lh as f64 * 100.0 / total as f64));
         }
     }
+    let (es, ec) = *edge_sum.lock().unwrap_or_else(|e| e.into_inner());
+    if ec > 100 {
+        summary.edge_diff = Some((es / ec as f64) as f32);
+    }
     summary.computed = crate::store::now();
     summary.warnings = warnings;
     Ok(Terrain::new(grid, tiles, summary))
+}
+
+/// Model terenu, w który przechodzą dane na brzegu obszaru: AWS Terrain Tiles ~30 m
+/// (SRTM/EU-DEM i podobne – bliskie temu, co MSFS ma pod spodem).
+pub fn edge_reference(cache: &Path, area: &BBox) -> Box<dyn Source> {
+    Box::new(dem::Terrarium::new(cache, 30.0, area.center().lat))
+}
+
+/// Pas przejścia przy brzegu obszaru (zewnętrznym i dziur).
+struct EdgeBlend<'a> {
+    outline: &'a Area,
+    width: f64,
+    segs: geo::SegmentIndex<()>,
+    base: &'a dyn Source,
+}
+
+impl<'a> EdgeBlend<'a> {
+    fn new(outline: &'a Area, width: f64, base: &'a dyn Source) -> Self {
+        let mut segs = geo::SegmentIndex::new(outline.bbox().center(), width);
+        for ring in std::iter::once(&outline.outer).chain(outline.holes.iter()) {
+            if ring.len() < 2 {
+                continue;
+            }
+            // Długie boki dzielimy, żeby indeks nie pominął ich (limit komórek na odcinek).
+            let mut pts = vec![];
+            for k in 0..ring.len() {
+                let (a, b) = (ring[k], ring[(k + 1) % ring.len()]);
+                let parts = (geo::haversine(a, b) / (width * 8.0)).ceil().max(1.0) as usize;
+                for s in 0..parts {
+                    let f = s as f64 / parts as f64;
+                    pts.push(LatLon::new(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f));
+                }
+            }
+            pts.push(ring[0]);
+            segs.insert_line(&pts, ());
+        }
+        Self { outline, width, segs, base }
+    }
+
+    /// Wagi globalnego modelu: 1 poza obszarem i na brzegu, 0 dalej niż `width` w głąb.
+    /// Zwraca sumę i liczbę różnic (dane − model) w pasie wewnątrz obszaru.
+    fn apply(&self, grid: &GridSpec, ti: i32, tj: i32, h: &mut [f32]) -> (f64, usize) {
+        let n = grid.n;
+        let tb = grid.tile_bbox(ti, tj);
+        let c = tb.center();
+        let half_diag = (tb.width_m().powi(2) + tb.height_m().powi(2)).sqrt() / 2.0;
+        if self.outline.contains(c) && self.segs.nearest(c, half_diag + self.width).is_none() {
+            return (0.0, 0);
+        }
+        let (mut sum, mut cnt) = (0.0f64, 0usize);
+        for y in 0..n {
+            for x in 0..n {
+                let p = LatLon::new(grid.lat0 + (tj as i64 * (n as i64 - 1) + y as i64) as f64 * grid.dlat, grid.lon0 + (ti as i64 * (n as i64 - 1) + x as i64) as f64 * grid.dlon);
+                let near = self.segs.nearest(p, self.width).map(|r| r.1);
+                let inside = self.outline.contains(p);
+                let w = match (inside, near) {
+                    (false, _) => 1.0,
+                    (true, None) => continue,
+                    (true, Some(d)) => {
+                        let t = (d / self.width).clamp(0.0, 1.0);
+                        1.0 - t * t * (3.0 - 2.0 * t)
+                    }
+                } as f32;
+                let Some(b) = self.base.sample(p) else { continue };
+                let v = &mut h[y * n + x];
+                if inside {
+                    sum += (*v - b) as f64;
+                    cnt += 1;
+                }
+                *v = *v * (1.0 - w) + b * w;
+            }
+        }
+        (sum, cnt)
+    }
+}
+
+/// Część obszaru przy podziale na kilka projektów.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Part {
+    pub bbox: BBox,
+    pub area: Area,
+    pub tiles: usize,
+    pub xml_mb: f64,
+}
+
+/// Podział obszaru na części po `max_mb` MB XML, wzdłuż krawędzi kafli. Wspólna siatka
+/// (`grid_lat`) sprawia, że każdy kafel trafia do dokładnie jednej części.
+pub fn split(cfg: &TerrainCfg, area: &Area, max_mb: f64) -> Vec<Part> {
+    let mut cfg = cfg.clone();
+    if cfg.grid_lat == 0.0 {
+        cfg.grid_lat = area.bbox().center().lat;
+    }
+    let g = GridSpec::for_cfg(&cfg, &area.bbox());
+    let tiles = g.tiles_for(area);
+    let per_tile_mb = (g.n * g.n) as f64 * 7.5 / 1e6;
+    let max_tiles = ((max_mb.max(1.0) / per_tile_mb).floor() as usize).max(1);
+    let k = ((max_tiles as f64).sqrt().floor() as i32).max(1);
+    let (i1, j1) = (tiles.iter().map(|t| t.0).max().unwrap_or(0), tiles.iter().map(|t| t.1).max().unwrap_or(0));
+    let mut out = vec![];
+    for bj in 0..=j1 / k {
+        for bi in 0..=i1 / k {
+            let (a, b) = (g.tile_bbox(bi * k, bj * k), g.tile_bbox(bi * k + k - 1, bj * k + k - 1));
+            let cell = BBox { south: a.south, west: a.west, north: b.north, east: b.east };
+            // Odrobinę do środka – kafle sąsiedniej części tylko dotykają, nie przecinają.
+            let eps = 1e-7;
+            let clip = BBox { south: cell.south + eps, west: cell.west + eps, north: cell.north - eps, east: cell.east - eps };
+            let outer = clip_ring(&area.outer, &clip);
+            if outer.len() < 3 || geo::polygon_area(&outer) < 1.0 {
+                continue;
+            }
+            let holes: Vec<Vec<LatLon>> = area.holes.iter().map(|h| clip_ring(h, &clip)).filter(|h| h.len() >= 3).collect();
+            let part = Area { outer, holes };
+            let n_tiles = GridSpec::for_cfg(&cfg, &part.bbox()).tiles_for(&part).len();
+            if n_tiles == 0 {
+                continue;
+            }
+            out.push(Part { bbox: part.bbox(), area: part, tiles: n_tiles, xml_mb: n_tiles as f64 * per_tile_mb });
+        }
+    }
+    out
+}
+
+/// Przycięcie wielokąta do prostokąta (Sutherland–Hodgman).
+fn clip_ring(ring: &[LatLon], b: &BBox) -> Vec<LatLon> {
+    // Krawędź: 0 zachód, 1 wschód, 2 południe, 3 północ.
+    let inside = |e: usize, p: &LatLon| match e {
+        0 => p.lon >= b.west,
+        1 => p.lon <= b.east,
+        2 => p.lat >= b.south,
+        _ => p.lat <= b.north,
+    };
+    let cross = |e: usize, p: &LatLon, q: &LatLon| match e {
+        0 | 1 => {
+            let x = if e == 0 { b.west } else { b.east };
+            LatLon::new(p.lat + (q.lat - p.lat) * (x - p.lon) / (q.lon - p.lon), x)
+        }
+        _ => {
+            let y = if e == 2 { b.south } else { b.north };
+            LatLon::new(y, p.lon + (q.lon - p.lon) * (y - p.lat) / (q.lat - p.lat))
+        }
+    };
+    let mut pts: Vec<LatLon> = ring.to_vec();
+    for e in 0..4 {
+        if pts.is_empty() {
+            break;
+        }
+        let input = std::mem::take(&mut pts);
+        for k in 0..input.len() {
+            let (cur, prev) = (input[k], input[(k + input.len() - 1) % input.len()]);
+            match (inside(e, &prev), inside(e, &cur)) {
+                (true, true) => pts.push(cur),
+                (true, false) => pts.push(cross(e, &prev, &cur)),
+                (false, true) => {
+                    pts.push(cross(e, &prev, &cur));
+                    pts.push(cur);
+                }
+                (false, false) => {}
+            }
+        }
+    }
+    pts
 }
 
 impl Terrain {
@@ -886,7 +1089,7 @@ mod tests {
         let cfg = TerrainCfg { resolution: 5.0, tile: 33, ..Default::default() };
         let done = AtomicUsize::new(0);
         let cancel = AtomicBool::new(false);
-        let t = compute(&cfg, &area, &mosaic, &[], &[], Progress { done: &done, cancel: &cancel }, vec![]).unwrap();
+        let t = compute(&cfg, &area, &mosaic, None, &[], &[], Progress { done: &done, cancel: &cancel }, vec![]).unwrap();
         assert!(t.summary.tiles > 4);
         let p = LatLon::new(50.007, 19.006);
         let v = t.sample(p).unwrap();
@@ -909,7 +1112,7 @@ mod tests {
         let _ = std::fs::remove_file(path);
         // Płaszczyzna jest „bez szczegółów” – przy pomijaniu płaskich kafli nic nie zostaje.
         let cfg2 = TerrainCfg { skip_flat: true, skip_threshold: 0.05, ..cfg };
-        let t3 = compute(&cfg2, &area, &mosaic, &[], &[], Progress { done: &done, cancel: &cancel }, vec![]).unwrap();
+        let t3 = compute(&cfg2, &area, &mosaic, None, &[], &[], Progress { done: &done, cancel: &cancel }, vec![]).unwrap();
         assert_eq!(t3.summary.tiles, 0);
         assert!(t3.summary.skipped_flat > 0);
     }
@@ -938,7 +1141,7 @@ mod tests {
         let cfg = TerrainCfg { resolution: 3.0, tile: 65, ..Default::default() };
         let done = AtomicUsize::new(0);
         let cancel = AtomicBool::new(false);
-        let t = compute(&cfg, &area, &mosaic, &[], &rws, Progress { done: &done, cancel: &cancel }, vec![]).unwrap();
+        let t = compute(&cfg, &area, &mosaic, None, &[], &rws, Progress { done: &done, cancel: &cancel }, vec![]).unwrap();
         let hs: Vec<f32> = (0..50).map(|k| t.sample(LatLon::new(50.015 + 0.00005 * ((k % 3) as f64 - 1.0), 19.007 + k as f64 * 0.0003)).unwrap()).collect();
         let spread = hs.iter().cloned().fold(f32::MIN, f32::max) - hs.iter().cloned().fold(f32::MAX, f32::min);
         assert!(spread < 0.3, "pas nierówny: {spread}");
@@ -946,6 +1149,64 @@ mod tests {
         let far = LatLon::new(50.0123, 19.015);
         let orig = mosaic.sample(far).unwrap().0;
         assert!((t.sample(far).unwrap() - orig).abs() < 0.2);
+    }
+
+    #[test]
+    fn split_covers_every_tile_once() {
+        // Wielokąt wklęsły (litera L), mały limit – kilka części.
+        let area = Area {
+            outer: vec![LatLon::new(50.0, 19.0), LatLon::new(50.0, 19.08), LatLon::new(50.03, 19.08), LatLon::new(50.03, 19.03), LatLon::new(50.06, 19.03), LatLon::new(50.06, 19.0)],
+            holes: vec![],
+        };
+        let cfg = TerrainCfg { resolution: 5.0, tile: 64, ..Default::default() };
+        let parts = split(&cfg, &area, 2.0);
+        assert!(parts.len() > 2, "{}", parts.len());
+        let grid_lat = area.bbox().center().lat;
+        let whole = GridSpec::with_ref(&area.bbox(), 5.0, 64, Some(grid_lat));
+        let mut all: Vec<(i64, i64)> = vec![];
+        for p in &parts {
+            assert!(p.xml_mb <= 2.0 + 1e-6, "{}", p.xml_mb);
+            let c = TerrainCfg { grid_lat, ..cfg.clone() };
+            let g = GridSpec::for_cfg(&c, &p.area.bbox());
+            for (i, j) in g.tiles_for(&p.area) {
+                let b = g.tile_bbox(i, j);
+                // Kafel części w siatce całości (ten sam kafel = ten sam róg).
+                let gi = ((b.west - whole.lon0) / (whole.dlon * 63.0)).round() as i64;
+                let gj = ((b.south - whole.lat0) / (whole.dlat * 63.0)).round() as i64;
+                assert!(((b.west - whole.lon0) / (whole.dlon * 63.0) - gi as f64).abs() < 1e-6);
+                all.push((gi, gj));
+            }
+        }
+        let n = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), n, "kafel w dwóch częściach");
+        let mut want: Vec<(i64, i64)> = whole.tiles_for(&area).into_iter().map(|(i, j)| (i as i64, j as i64)).collect();
+        want.sort();
+        assert_eq!(all, want);
+    }
+
+    #[test]
+    fn edge_blends_into_base() {
+        // Dane o 5 m wyżej niż „globalny model” – na brzegu bez uskoku, w środku bez zmian.
+        let mk = |v: f32| {
+            let r = Raster::new(300, 300, vec![v; 90_000], 4326, 19.0, 50.03, 0.0001, 0.0001, None).unwrap();
+            let fp = r.footprint();
+            dem::FileSource { name: "t".into(), raster: r, footprint: fp, offset: 0.0 }
+        };
+        let mosaic = Mosaic { sources: vec![Box::new(mk(105.0))], offset: 0.0 };
+        let base = mk(100.0);
+        let area = square(50.005, 19.005, 0.02);
+        let cfg = TerrainCfg { resolution: 5.0, tile: 33, edge_blend: 200.0, ..Default::default() };
+        let done = AtomicUsize::new(0);
+        let cancel = AtomicBool::new(false);
+        let t = compute(&cfg, &area, &mosaic, Some(&base), &[], &[], Progress { done: &done, cancel: &cancel }, vec![]).unwrap();
+        let edge = t.sample(LatLon::new(50.015, 19.00501)).unwrap();
+        assert!((edge - 100.0).abs() < 0.1, "{edge}");
+        let mid = t.sample(LatLon::new(50.015, 19.015)).unwrap();
+        assert!((mid - 105.0).abs() < 0.01, "{mid}");
+        let d = t.summary.edge_diff.unwrap();
+        assert!((d - 5.0).abs() < 0.01, "{d}");
     }
 
     #[test]
