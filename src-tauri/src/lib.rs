@@ -8,6 +8,7 @@
 //!   build    – zapis projektu SDK, kompilacja fspackagetool, opcjonalnie instalacja,
 //!   all      – wszystko po kolei.
 
+mod access;
 mod airports;
 mod area;
 mod dem;
@@ -1595,6 +1596,56 @@ async fn install_update(app: AppHandle, url: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    access::init();
+    let commands: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
+        app_info,
+        get_settings,
+        save_settings,
+        env_status,
+        list_projects,
+        get_project,
+        create_project,
+        save_project,
+        delete_project,
+        duplicate_project,
+        export_project,
+        import_project,
+        search_places,
+        search_airports,
+        area_import,
+        area_circle,
+        dem_file_info,
+        terrain_plan,
+        terrain_layout,
+        split_project,
+        start_job,
+        cancel_job,
+        osm_summary,
+        terrain_summary,
+        terrain_preview,
+        terrain_profile,
+        export_terrain_tiff,
+        lights_data,
+        export_lights_geojson,
+        preview_3d,
+        package_status,
+        install_package,
+        uninstall_package,
+        export_zip,
+        build_log,
+        installed_packages,
+        remove_installed_package,
+        cache_info,
+        clear_cache,
+        check_update,
+        install_update,
+        access::access_state,
+        access::access_check,
+        access::access_found,
+        access::access_send,
+        access::access_verify,
+        access::access_sign_out,
+    ]);
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
@@ -1612,49 +1663,13 @@ pub fn run() {
             update::cleanup_old();
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            app_info,
-            get_settings,
-            save_settings,
-            env_status,
-            list_projects,
-            get_project,
-            create_project,
-            save_project,
-            delete_project,
-            duplicate_project,
-            export_project,
-            import_project,
-            search_places,
-            search_airports,
-            area_import,
-            area_circle,
-            dem_file_info,
-            terrain_plan,
-            terrain_layout,
-            split_project,
-            start_job,
-            cancel_job,
-            osm_summary,
-            terrain_summary,
-            terrain_preview,
-            terrain_profile,
-            export_terrain_tiff,
-            lights_data,
-            export_lights_geojson,
-            preview_3d,
-            package_status,
-            install_package,
-            uninstall_package,
-            export_zip,
-            build_log,
-            installed_packages,
-            remove_installed_package,
-            cache_info,
-            clear_cache,
-            check_update,
-            install_update,
-        ])
+        .invoke_handler(move |invoke| {
+            if access::allows(invoke.message.command()) {
+                return commands(invoke);
+            }
+            invoke.resolver.reject("Aplikacja czeka na aktywację kodem z maila (activation with a code from an e-mail needed)");
+            true
+        })
         .run(tauri::generate_context!())
         .expect("błąd uruchomienia aplikacji");
 }

@@ -1,7 +1,8 @@
 // FS Opendata Scenery – szkielet aplikacji: nawigacja, pasek górny, zdarzenia zadań, aktualizacje.
-import { S, $, $$, esc, t, icon, invoke, listen, toast, fail, dialog, setRenderer, renderView, renderJobs, startJob, projectJob, saveProjectNow, flushSave, T } from './core.js';
+import { S, $, $$, esc, t, icon, invoke, listen, toast, fail, dialog, setRenderer, renderView, renderJobs, startJob, projectJob, saveProjectNow, flushSave, T, dialogApi, opener } from './core.js';
 import { setLang, lang } from './i18n.js';
-import { initFeedback } from './feedback.js';
+import { initFeedback, openFeedback } from './feedback.js';
+import { requireAccess } from './access.js';
 import { renderDashboard, renderSettings } from './views.js';
 import { renderArea, renderTerrain, renderLights, renderObjects, renderBuild, paintLog } from './editor.js';
 import { render3d, leave3d } from './view3d.js';
@@ -167,6 +168,22 @@ async function checkUpdate(silent) {
   } catch (e) { if (!silent) fail(e); }
 }
 
+/** Wszystkie projekty do wybranego folderu – działa też na ekranie aktywacji. */
+async function exportProjects() {
+  const dir = await dialogApi.open({ directory: true });
+  if (!dir) return;
+  try {
+    const used = new Set();
+    for (const p of S.projects) {
+      const base = p.name.replace(/[\\/:*?"<>|]/g, '_').trim() || p.id;
+      const name = used.has(base.toLowerCase()) ? `${base} (${p.id})` : base;
+      used.add(name.toLowerCase());
+      await invoke('export_project', { id: p.id, path: `${dir}\\${name}.fsos.json` });
+    }
+    toast(t('accessExported', S.projects.length));
+  } catch (e) { fail(e); }
+}
+
 async function welcome() {
   const steps = [1, 2, 3, 4, 5].map((i) => `<div class="check ok">${icon(['area', 'terrain', 'lights', 'objects', 'build'][i - 1])}<div class="grow"><div class="t">${i}. ${esc(t(`how${i}`))}</div><div class="d">${esc(t(`how${i}d`))}</div></div></div>`).join('');
   const go1 = await dialog({
@@ -205,14 +222,20 @@ document.addEventListener('keydown', (e) => {
     S.settings = settings;
     setLang(settings.language);
     applyTheme();
+    if (settings.autoUpdateCheck) setTimeout(() => checkUpdate(true), 4000);
     await refreshProjects();
+    await requireAccess({
+      invoke, appName: 'FS Opendata Scenery', lang, dialog,
+      setLang: (l) => { settings.language = l; setLang(l); invoke('save_settings', { settings }).catch(() => {}); },
+      openUrl: (u) => opener.openUrl(u), feedback: openFeedback, update: () => checkUpdate(false), beforeReload: flushSave,
+      data: S.projects.length ? { text: () => t('accessData', S.projects.length), label: () => t('accessExport'), run: exportProjects } : undefined,
+    });
     if (settings.lastProject && S.projects.some((p) => p.id === settings.lastProject)) {
       S.project = await invoke('get_project', { id: settings.lastProject });
     }
     renderRail();
     await go('dashboard');
     invoke('env_status').then((env) => { S.env = env; if (S.view === 'dashboard') renderView(); }).catch(() => {});
-    if (settings.autoUpdateCheck) setTimeout(() => checkUpdate(true), 4000);
     if (!settings.onboarded) {
       settings.onboarded = true;
       invoke('save_settings', { settings }).catch(() => {});

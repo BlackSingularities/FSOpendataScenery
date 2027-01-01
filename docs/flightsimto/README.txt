@@ -1,4 +1,4 @@
-FS Opendata Scenery 1.2.0
+FS Opendata Scenery 1.3.0
 Terrain, street lights and obstacles from open data for MSFS 2024
 Design and development: redzikowski.com
 
@@ -6,7 +6,7 @@ Design and development: redzikowski.com
  WHAT'S INSIDE
 ==============================================================================
 
-  FSOpendataScenery_1.2.0_x64-setup.exe   Windows program (installer)
+  FSOpendataScenery_1.3.0_x64-setup.exe   Windows program (installer)
   README.txt                              this file
 
 FS Opendata Scenery is a standalone Windows program that MAKES scenery
@@ -17,7 +17,7 @@ in your Community folder.
  1. INSTALL
 ==============================================================================
 
-1. Run FSOpendataScenery_1.2.0_x64-setup.exe and follow the installer.
+1. Run FSOpendataScenery_1.3.0_x64-setup.exe and follow the installer.
    If Windows SmartScreen warns about the file: More info -> Run anyway.
 2. Start FS Opendata Scenery. Your MSFS 2024 installation, the Community
    folder and the MSFS 2024 SDK are detected automatically. You can change
@@ -74,8 +74,6 @@ XML) and PackageSources\modelLib (lamp models). Open the project XML in
 MSFS 2024 Developer Mode -> Project Editor to edit it by hand and rebuild.
 Build view -> "SDK sources" opens the folder.
 
-The source code of the app itself is on GitHub (MIT licence).
-
 ==============================================================================
  5. UPDATES - YOU ONLY DOWNLOAD ONCE
 ==============================================================================
@@ -84,12 +82,26 @@ The program checks for a new version at startup ("Check for updates" in
 Settings) and installs it in place. Your projects and settings stay.
 
 ==============================================================================
- 6. HELP AND FEEDBACK
+ 6. DONATIONWARE: ACTIVATION WITH A CODE FROM AN E-MAIL
+==============================================================================
+
+It is donationware. Anyone can download it, but it cannot be activated
+without a code sent by e-mail. Access is for people who have supported the
+project:
+
+  https://buycoffee.to/adamredzikowski
+  https://paypal.me/AdamRedzikowski
+
+Put your e-mail address in the message, or send it to
+kontakt@redzikowski.com. One access works in LiDAR Terrain Manager,
+OpenTakeoff, FS Addon Toolkit and FS Opendata Scenery.
+
+==============================================================================
+ 7. HELP AND FEEDBACK
 ==============================================================================
 
 - In the app: Settings -> Report a problem or suggest a feature
 - Website: https://redzikowski.com/portfolio/fsopendatascenery
-- Source code (MIT): https://github.com/BlackSingularities/FSOpendataScenery
 
 Map data (c) OpenStreetMap contributors (ODbL). Elevation data: Mapterhorn
 (sources: mapterhorn.com/attribution), AHN (CC0), CUZK, USGS 3DEP, GUGiK,

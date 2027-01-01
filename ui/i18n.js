@@ -1,6 +1,7 @@
 // Teksty interfejsu (polski i angielski). `{0}`, `{1}` – kolejne argumenty t().
 
 const PL = {
+  accessData: 'Twoje projekty ({0}) zostają na dysku. Możesz je wyeksportować bez kodu.', accessExport: 'Eksportuj projekty', accessExported: 'Wyeksportowane projekty: {0}',
   appName: 'FS Opendata Scenery', tagline: 'Sceneria do MSFS 2024 z otwartych danych: rzeźba terenu, prawdziwe oświetlenie, przeszkody',
   ok: 'OK', cancel: 'Anuluj', apply: 'Zastosuj', create: 'Utwórz', delete: 'Usuń', remove: 'Usuń', open: 'Otwórz', rename: 'Zmień nazwę', duplicate: 'Duplikuj',
   replace: 'Zastąp', refresh: 'Odśwież', loading: 'Wczytywanie…', checking: 'Sprawdzanie…', all: 'Wszystkie', auto: 'Automatycznie', clear: 'Wyczyść', clearAll: 'Wyczyść wszystko',
@@ -173,6 +174,7 @@ const PL = {
 };
 
 const EN = {
+  accessData: 'Your projects ({0}) stay on your disk. You can export them without a code.', accessExport: 'Export projects', accessExported: 'Projects exported: {0}',
   appName: 'FS Opendata Scenery', tagline: 'MSFS 2024 scenery from open data: terrain, real-world lighting, obstacles',
   ok: 'OK', cancel: 'Cancel', apply: 'Apply', create: 'Create', delete: 'Delete', remove: 'Remove', open: 'Open', rename: 'Rename', duplicate: 'Duplicate',
   replace: 'Replace', refresh: 'Refresh', loading: 'Loading…', checking: 'Checking…', all: 'All', auto: 'Automatic', clear: 'Clear', clearAll: 'Clear all',

@@ -23,9 +23,17 @@
 
 ![FS Opendata Scenery](docs/flightsimto/poster/FSOpendataScenery-poster-1920x1080.png)
 
-Generator scenerii z otwartych danych dla **Microsoft Flight Simulator 2024**. Wyznaczasz obszar na mapie, a aplikacja pobiera darmowe dane wysokościowe i OpenStreetMap, liczy dokładniejszą rzeźbę terenu, rozstawia prawdziwe latarnie ze światłem skierowanym w dół, dodaje światła przeszkodowe i latarnie morskie, usuwa drzewa z dróg i wód, a na koniec kompiluje gotowy pakiet do folderu **Community**.
+Generator scenerii z otwartych danych dla **Microsoft Flight Simulator 2024**. Wyznaczasz obszar na mapie, a aplikacja pobiera otwarte dane wysokościowe i OpenStreetMap, liczy dokładniejszą rzeźbę terenu, rozstawia prawdziwe latarnie ze światłem skierowanym w dół, dodaje światła przeszkodowe i latarnie morskie, usuwa drzewa z dróg i wód, a na koniec kompiluje gotowy pakiet do folderu **Community**.
 
 *English summary: an open-data scenery generator for MSFS 2024 – better terrain from free DEMs (1 m LiDAR in Poland, AWS Terrain Tiles, Copernicus, your own GeoTIFF/ASC/XYZ/HGT), real street lighting from OpenStreetMap, obstruction lights, lighthouses and tree removal, compiled into a Community package with the MSFS 2024 SDK. The UI is available in Polish and English.*
+
+## Donationware
+
+Aplikację może pobrać każdy, ale bez kodu wysłanego na e-mail nie da się jej aktywować. Dostęp dostają osoby, które wsparły projekt: [buycoffee.to](https://buycoffee.to/adamredzikowski) albo [PayPal](https://paypal.me/AdamRedzikowski). Przy wsparciu wpisz w wiadomości swój adres e-mail albo wyślij go na kontakt@redzikowski.com. Jeden dostęp działa w czterech aplikacjach do MSFS: LiDAR Terrain Manager, OpenTakeoff, FS Addon Toolkit i FS Opendata Scenery. Kod wpisany w jednej odblokowuje pozostałe na tym komputerze.
+
+Robię te aplikacje sam, po godzinach. Wkładałem w nie mnóstwo czasu bez żadnego zwrotu, a w zamian często dostawałem negatywne oceny. W takiej formie ta praca przestała być tego warta, więc rozwijam je dalej dla osób, które ją wspierają.
+
+Masz już FS Opendata Scenery? Projekty zostają na dysku i wyeksportujesz je z ekranu aktywacji bez kodu.
 
 ## Co potrafi
 

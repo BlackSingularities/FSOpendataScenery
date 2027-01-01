@@ -1,5 +1,12 @@
 # Zmiany
 
+## 1.3.0
+
+- Aplikacja jest teraz donationware. Pobrać może ją każdy, ale do działania potrzebuje kodu z maila. Dostęp dostają osoby, które wsparły projekt.
+- Jeden dostęp działa w czterech aplikacjach do MSFS: LiDAR Terrain Manager, OpenTakeoff, FS Addon Toolkit i FS Opendata Scenery. Kod wpisany w jednej odblokowuje pozostałe na tym komputerze.
+- Dotychczasowe projekty zostają na dysku. Z ekranu aktywacji wyeksportujesz je wszystkie bez kodu.
+- Po aktywacji aplikacja działa do 30 dni bez internetu.
+
 ## 1.2.0
 
 - **Przejście na brzegu** – nowe ustawienie terenu (domyślnie 150 m): w pasie wewnątrz obszaru dane płynnie przechodzą w globalny model terenu (AWS Terrain Tiles ~30 m, bliski terenowi MSFS). Na granicy obszaru nie ma już uskoków ani „ścian” o kilka metrów, także wokół lotnisk z dodatków. Działa razem z dotychczasowym łagodnym przejściem (falloff) na zewnątrz.

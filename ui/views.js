@@ -2,6 +2,7 @@
 import { S, $, $$, esc, t, icon, invoke, num, bytes, toast, fail, confirmBox, promptBox, menu, opener, dialogApi, renderView, stageInfo } from './core.js';
 import { setLang } from './i18n.js';
 import { openFeedback } from './feedback.js';
+import { accessRow, bindAccessRow } from './access.js';
 
 function thumbSvg(outer) {
   if (!outer?.length) return `<svg viewBox="0 0 100 50"><text x="50" y="28" text-anchor="middle" fill="currentColor" opacity=".4" font-size="7">${esc(t('noAreaYet'))}</text></svg>`;
@@ -129,6 +130,7 @@ const ACCENTS = { amber: '#ffc35a', sky: '#5cc4ff', green: '#5fe0a0', violet: '#
 export async function renderSettings(view) {
   view.classList.remove('flush');
   const s = S.settings;
+  const access = accessRow();
   const row = (title, desc, ctl) => `<div class="set-row"><div class="grow"><div class="t">${title}</div>${desc ? `<div class="d">${desc}</div>` : ''}</div>${ctl}</div>`;
   const sw = (key) => `<button class="switch ${s[key] ? 'on' : ''}" data-sw="${key}"></button>`;
   const sel = (key, opts) => `<select class="inp" data-sel="${key}" style="width:220px">${opts.map(([v, l]) => `<option value="${v}" ${s[key] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
@@ -154,6 +156,7 @@ export async function renderSettings(view) {
     <div class="card set-card"><h3>${icon('info')}${esc(t('about'))}</h3>
       ${row(esc(t('autoUpdate')), esc(t('autoUpdateD')), sw('autoUpdateCheck'))}
       ${row(`FS Opendata Scenery ${esc(S.info.version)}${S.info.installKind === 'portable' ? ` <span class="tag">${esc(t('portable'))}</span>` : ''}`, esc(t('aboutD')), `<button class="btn sm" id="st-upd">${icon('update')}${esc(t('checkUpdates'))}</button>`)}
+      ${row(access.title, access.text, access.button)}
       ${row(esc(t('feedback')), esc(t('feedbackD')), `<button class="btn sm" id="st-feedback">${icon('note')}${esc(t('feedback'))}</button>`)}
       ${row(esc(t('author')), 'Adam Rędzikowski · <a href="#" id="st-site">redzikowski.com</a> · <a href="#" id="st-mail">kontakt@redzikowski.com</a>', `<button class="btn sm" id="st-coffee">${icon('coffee')}${esc(t('coffee'))}</button>`)}
       ${row(esc(t('licenses')), esc(t('licensesD')), '')}
@@ -189,6 +192,7 @@ export async function renderSettings(view) {
   $('#st-mail').onclick = (e) => { e.preventDefault(); opener.openUrl('mailto:kontakt@redzikowski.com'); };
   $('#st-coffee').onclick = () => opener.openUrl('https://buycoffee.to/adamredzikowski');
   $('#st-feedback').onclick = () => openFeedback();
+  bindAccessRow();
   renderCache();
 }
 

@@ -1,9 +1,10 @@
 name: Build & Release
 
-# Budowanie i wydanie wyłącznie po wypchnięciu tagu wersji (np. v1.2.3).
+# Wydanie wyłącznie po wypchnięciu tagu wersji (np. v1.2.3); gałęzie feature/** – testy i budowanie bez wydania.
 on:
   push:
     tags: ["v*"]
+    branches: ["feature/**"]
 
 permissions:
   contents: read
@@ -24,7 +25,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Numer wersji
         shell: bash
-        run: echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then V="${GITHUB_REF_NAME#v}"; else V="$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1 | tr -d '\r')"; fi
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -62,6 +65,7 @@ jobs:
 
   release:
     name: Publikacja
+    if: github.ref_type == 'tag'
     needs: windows
     runs-on: ubuntu-24.04
     timeout-minutes: 15

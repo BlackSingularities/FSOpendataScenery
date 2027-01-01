@@ -5,7 +5,7 @@ Everything below is in English, ready to paste into the flightsim.to form
 
 - Screenshots: `docs/flightsimto/screenshots/` (1920×1080, captions at the bottom)
 - Poster / cover image: `docs/flightsimto/poster/FSOpendataScenery-poster-1920x1080.png` (4K version next to it)
-- Download ZIP: `FSOpendataScenery-1.2.0.zip` = installer from the GitHub release + `README.txt` from this folder
+- Download ZIP: `FSOpendataScenery-1.3.0.zip` = installer from the GitHub release + `README.txt` from this folder
 - Regenerating the images: `docs/flightsimto/generator/` (see the comment at the top of each script)
 
 ---
@@ -36,7 +36,15 @@ scenery generator, terrain, mesh, heightmap, lidar, dem, elevation, mapterhorn, 
 
 **Your area in MSFS 2024: more accurate, and lit like the real thing.**
 
-FS Opendata Scenery is a free, open-source Windows app that **creates scenery add-ons for the Community folder** from open data. You choose an area on the map, the app downloads free elevation models and OpenStreetMap data, computes better terrain, places lights where they really are, and compiles everything into a package with the official MSFS 2024 SDK tool. No 3D modelling, no XML editing and no GIS software needed.
+FS Opendata Scenery is a Windows app that **creates scenery add-ons for the Community folder** from open data. You choose an area on the map, the app downloads free elevation models and OpenStreetMap data, computes better terrain, places lights where they really are, and compiles everything into a package with the official MSFS 2024 SDK tool. No 3D modelling, no XML editing and no GIS software needed.
+
+### Donationware
+
+Anyone can download the app, but it cannot be activated without a code sent by e-mail. Access is for people who have supported the project: [buy me a coffee](https://buycoffee.to/adamredzikowski) or [PayPal](https://paypal.me/AdamRedzikowski). Put your e-mail address in the message, or send it to kontakt@redzikowski.com. One access works in four MSFS apps: LiDAR Terrain Manager, OpenTakeoff, FS Addon Toolkit and FS Opendata Scenery. A code entered in one unlocks the others on that computer.
+
+I make these apps alone, after hours. I put a great deal of time into them with nothing in return, and often got negative ratings instead. In that form the work was no longer worth it, so I keep developing them for the people who support it.
+
+Already using it? Your projects stay on your disk and you can export them from the activation screen without a code.
 
 ### How it works
 
@@ -107,7 +115,7 @@ FS Opendata Scenery is a free, open-source Windows app that **creates scenery ad
 
 ### Installation
 
-1. Download the ZIP and run `FSOpendataScenery_1.2.0_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
+1. Download the ZIP and run `FSOpendataScenery_1.3.0_x64-setup.exe`. If Windows SmartScreen warns about the file, choose *More info → Run anyway*.
 2. Start **FS Opendata Scenery**. Your MSFS 2024 installation, Community folder and SDK are detected automatically. You can change them in **Settings**.
 3. Create a project, choose an area, compute terrain and place lights, then press **Build and install**.
 4. Start the simulator and fly to your area.
@@ -142,10 +150,9 @@ No. It only writes its own package into Community, and only when you choose to i
 
 ### Feedback
 
-Found a bug or have an idea? Use **Report a problem or suggest a feature** in the app's Settings, leave a comment here or open an issue on GitHub. Every report is read.
+Found a bug or have an idea? Use **Report a problem or suggest a feature** in the app's Settings or leave a comment here. Every report is read.
 
 - Website: https://redzikowski.com/portfolio/fsopendatascenery
-- Source code (MIT): https://github.com/BlackSingularities/FSOpendataScenery
 
 *Map data © OpenStreetMap contributors (ODbL). Elevation data: Mapterhorn (sources listed at mapterhorn.com/attribution), GUGiK, AHN (Rijkswaterstaat, CC0), ČÚZK, USGS 3DEP, Copernicus DEM (© DLR e.V., © Airbus Defence and Space, ESA), AWS Terrain Tiles (Mapzen / AWS Open Data). Airports: OurAirports (public domain). Microsoft Flight Simulator is a trademark of Microsoft Corporation. FS Opendata Scenery is an independent project and is not affiliated with Microsoft or Asobo Studio.*
 
