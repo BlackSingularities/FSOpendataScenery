@@ -199,8 +199,7 @@ pub fn access_state() -> Value {
 #[tauri::command]
 pub async fn access_check() -> Value {
     let mut reason = None;
-    loop {
-        let Some(s) = shared().or_else(|| memory().saved.clone()) else { break };
+    while let Some(s) = shared().or_else(|| memory().saved.clone()) {
         match check(&s).await {
             // wylogowano, zanim przyszła odpowiedź
             Ok(s) if memory().rejected.contains(&s.token) => {}

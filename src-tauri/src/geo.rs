@@ -314,7 +314,7 @@ pub fn buffer_line(line: &[LatLon], half_width: f64) -> Vec<LatLon> {
 
 fn norm(v: (f64, f64)) -> Option<(f64, f64)> {
     let l = (v.0 * v.0 + v.1 * v.1).sqrt();
-    (l > 1e-9).then(|| (v.0 / l, v.1 / l))
+    (l > 1e-9).then_some((v.0 / l, v.1 / l))
 }
 
 /// Uproszczenie linii algorytmem Douglasa-Peuckera (tolerancja w metrach).

@@ -78,7 +78,7 @@ impl Raster {
                 ws += wts[k];
             }
         }
-        (ws > 0.25).then(|| s / ws)
+        (ws > 0.25).then_some(s / ws)
     }
 
     pub fn sample(&self, p: LatLon) -> Option<f32> {
@@ -822,7 +822,7 @@ impl Mapterhorn {
                 wsum += w;
             }
         }
-        (wsum > 1e-6).then(|| (acc / wsum) as f32)
+        (wsum > 1e-6).then_some((acc / wsum) as f32)
     }
 }
 
