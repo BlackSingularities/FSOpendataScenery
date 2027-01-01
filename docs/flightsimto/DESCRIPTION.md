@@ -38,7 +38,7 @@ scenery generator, terrain, mesh, heightmap, lidar, dem, elevation, mapterhorn, 
 
 FS Opendata Scenery is a Windows app that **creates scenery add-ons for the Community folder** from open data. You choose an area on the map, the app downloads free elevation models and OpenStreetMap data, computes better terrain, places lights where they really are, and compiles everything into a package with the official MSFS 2024 SDK tool. No 3D modelling, no XML editing and no GIS software needed.
 
-### Donationware
+### Made for supporters
 
 Anyone can download the app, but it cannot be activated without a code sent by e-mail. Access is for people who have supported the project: [buy me a coffee](https://buycoffee.to/adamredzikowski) or [PayPal](https://paypal.me/AdamRedzikowski). Put your e-mail address in the message, or send it to kontakt@redzikowski.com. One access works in four MSFS apps: LiDAR Terrain Manager, OpenTakeoff, FS Addon Toolkit and FS Opendata Scenery. A code entered in one unlocks the others on that computer.
 

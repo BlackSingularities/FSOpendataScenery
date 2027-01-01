@@ -82,12 +82,12 @@ The program checks for a new version at startup ("Check for updates" in
 Settings) and installs it in place. Your projects and settings stay.
 
 ==============================================================================
- 6. DONATIONWARE: ACTIVATION WITH A CODE FROM AN E-MAIL
+ 6. FOR SUPPORTERS: ACTIVATION WITH A CODE FROM AN E-MAIL
 ==============================================================================
 
-It is donationware. Anyone can download it, but it cannot be activated
-without a code sent by e-mail. Access is for people who have supported the
-project:
+The program is made for the people who support it. Anyone can download it,
+but it cannot be activated without a code sent by e-mail. Access is for
+people who have supported the project:
 
   https://buycoffee.to/adamredzikowski
   https://paypal.me/AdamRedzikowski
